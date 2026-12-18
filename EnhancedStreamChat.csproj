@@ -1,6 +1,6 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net48</TargetFramework>
+    <TargetFramework>netstandard2.1</TargetFramework>
     <OutputType>Library</OutputType>
     <LangVersion>9</LangVersion>
     <Nullable>annotations</Nullable>
@@ -56,7 +56,8 @@
       <SpecificVersion>False</SpecificVersion>
     </Reference>
     <Reference Include="CatCore">
-      <HintPath>$(BeatSaberDir)\Libs\CatCore.dll</HintPath>
+      <HintPath Condition="'$(CatCoreFlavor)' != '2.0.0'">$(BeatSaberDir)\Libs\CatCore.dll</HintPath>
+      <HintPath Condition="'$(CatCoreFlavor)' == '2.0.0'">$(MSBuildProjectDirectory)\Libs\CatCore2\CatCore.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="Hive.Versioning">
@@ -159,4 +160,17 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
   </ItemGroup>
+  <!-- CatCore flavor: BeatMods (default, CatCore 1.1.0) or 2.0.0 (Libs\CatCore2\CatCore.dll).
+       dotnet build -p:CatCoreFlavor=2.0.0 -p:OutputPath=bin\Debug\CatCore2\ writes the same-named DLL to a separate folder -->
+  <PropertyGroup>
+    <CatCoreFlavor Condition="'$(CatCoreFlavor)' == ''">BeatMods</CatCoreFlavor>
+    <DefineConstants Condition="'$(CatCoreFlavor)' == '2.0.0'">$(DefineConstants);CATCORE2</DefineConstants>
+  </PropertyGroup>
+  <!-- CatCore 2.0 flavor: bundle CatCore into the release artifact/zip (not on BeatMods). -->
+  <Target Name="AddCatCoreToOutput" AfterTargets="BSMT_SetOutputs" BeforeTargets="CopyToArtifactDestination" Condition="'$(CatCoreFlavor)' == '2.0.0'">
+    <ItemGroup>
+      <OutputCopy Include="$(MSBuildProjectDirectory)\Libs\CatCore2\CatCore.dll" OutputPath="Libs\CatCore.dll" />
+      <OutputCopy Include="$(MSBuildProjectDirectory)\Libs\CatCore2\CatCore.manifest" OutputPath="Plugins\CatCore.manifest" Condition="Exists('$(MSBuildProjectDirectory)\Libs\CatCore2\CatCore.manifest')" />
+    </ItemGroup>
+  </Target>
 </Project>
