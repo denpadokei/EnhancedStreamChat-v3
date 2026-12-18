@@ -108,14 +108,32 @@ namespace EnhancedStreamChat.CatCoreWrapper
 
         public Task PubSubStart(object instance)
         {
-            var task = this._pubsubstart?.Invoke(instance, new object[] { false });
+            var method = ResolvePubSubMethod(instance, "CatCore.Services.Twitch.TwitchPubSubServiceExperimentalAgent.Start", "Start", typeof(bool));
+            if (method == null) {
+                return Task.CompletedTask;
+            }
+            var task = method.Invoke(instance, new object[] { false });
             return task as Task ?? Task.CompletedTask;
         }
 
         public Task PubSubStop(object instance)
         {
-            var task = this._pubsubstop?.Invoke(instance, new object[] { "Forced to go close" });
+            var method = ResolvePubSubMethod(instance, "CatCore.Services.Twitch.TwitchPubSubServiceExperimentalAgent.Stop", "Stop", typeof(string));
+            if (method == null) {
+                return Task.CompletedTask;
+            }
+            var task = method.Invoke(instance, new object[] { "Forced to go close" });
             return task as Task ?? Task.CompletedTask;
+        }
+
+        private static MethodInfo ResolvePubSubMethod(object instance, string explicitName, string fallbackName, Type parameterType)
+        {
+            var type = instance?.GetType();
+            if (type == null) {
+                return null;
+            }
+            return type.GetMethod(explicitName, BindingFlags.NonPublic | BindingFlags.Instance)
+                ?? type.GetMethod(fallbackName, BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance, null, new Type[] { parameterType }, null);
         }
         #endregion
         //ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*
@@ -199,8 +217,6 @@ namespace EnhancedStreamChat.CatCoreWrapper
         private object _twitchIrcService;
         private MethodInfo _ircstart;
         private MethodInfo _ircstop;
-        private readonly MethodInfo _pubsubstart = Type.GetType("CatCore.Services.Twitch.TwitchPubSubServiceExperimentalAgent, CatCore").GetMethod("CatCore.Services.Twitch.TwitchPubSubServiceExperimentalAgent.Start", BindingFlags.NonPublic | BindingFlags.Instance);
-        private readonly MethodInfo _pubsubstop = Type.GetType("CatCore.Services.Twitch.TwitchPubSubServiceExperimentalAgent, CatCore").GetMethod("CatCore.Services.Twitch.TwitchPubSubServiceExperimentalAgent.Stop", BindingFlags.NonPublic | BindingFlags.Instance);
         #endregion
         //ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*
         #region // 構築・破棄

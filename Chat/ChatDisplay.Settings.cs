@@ -421,6 +421,7 @@ namespace EnhancedStreamChat.Chat
             try {
                 this.ReconnectEnable = false;
                 await Task.Delay(s_reconnectDelay);
+                await this._catCoreManager.IrcStop();
                 await this._catCoreManager.IrcStart();
             }
             catch (System.Exception e) {
