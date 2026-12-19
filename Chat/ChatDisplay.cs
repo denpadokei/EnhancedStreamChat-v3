@@ -509,7 +509,14 @@ namespace EnhancedStreamChat.Chat
                         this._catCoreManager.OnChatCleared -= this.OnCatCoreManager_OnChatCleared;
                         this._catCoreManager.OnFollow -= this.OnCatCoreManager_OnFollow;
                         this._catCoreManager.OnRewardRedeemed -= this.OnCatCoreManager_OnRewardRedeemed;
-                        this.StopAllCoroutines();
+                        try {
+                            if (this != null) {
+                                this.StopAllCoroutines();
+                            }
+                        }
+                        catch (Exception e) {
+                            Logger.Warn($"Failed to stop ChatDisplay coroutines during dispose: {e.Message}");
+                        }
                         while (this._messages.TryDequeue(out var msg)) {
                             if (msg) {
                                 msg.RemoveReciver(this);

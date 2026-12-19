@@ -2,7 +2,7 @@
 
 [![Build and Release](https://github.com/denpadokei/EnhancedStreamChat-v3/actions/workflows/build-and-release.yml/badge.svg)](https://github.com/denpadokei/EnhancedStreamChat-v3/actions/workflows/build-and-release.yml)
 
-Beat Saber のメニューとプレイ中の両方に Twitch チャットを表示する MOD。上流は Auros/EnhancedStreamChat-v3。現在はこのフォークで Beat Saber 1.39.0 向けにメンテナンスしている。
+Beat Saber のメニューとプレイ中の両方に Twitch チャットを表示する MOD。上流は Auros/EnhancedStreamChat-v3。現在はこのフォークで Beat Saber 1.47.0 向けにメンテナンスしている。
 
 ## 機能
 
@@ -19,14 +19,19 @@ Beat Saber のメニューとプレイ中の両方に Twitch チャットを表�
 
 | 項目 | 内容 |
 | --- | --- |
-| Beat Saber | 1.39.0 |
-| 依存 MOD | BSIPA 4.3.5 以上 / BeatSaberMarkupLanguage 1.12.3 以上 / BS Utils 1.14.2 以上 / CatCore 1.1.0 以上 / SiraUtil 3.1.12 以上 / CameraUtils 1.0.7 以上 |
+| Beat Saber | 1.47.0 |
+| 依存 MOD | BSIPA 4.3.8 以上 / BeatSaberMarkupLanguage 1.14.3 以上 / BS Utils 1.14.4 以上 / CatCore 1.1.0 以上 (2.0.0-alpha2 以上も可) / SiraUtil 3.5.1 以上 / CameraUtils 1.1.1 以上 |
 
 ## インストール
 
-1. Beat Saber を 1.39.0 に合わせる (BSManager などのバージョン管理ツールを推奨)
+1. Beat Saber を 1.47.0 に合わせる (BSManager などのバージョン管理ツールを推奨)
 2. BSIPA と上記の依存 MOD をインストールする
-3. [Releases](https://github.com/denpadokei/EnhancedStreamChat-v3/releases) から `EnhancedStreamChat-10.1.0-bs1.39.0.zip` をダウンロードし、`Plugins` フォルダをゲームフォルダへ上書きコピーする
+3. [Releases](https://github.com/denpadokei/EnhancedStreamChat-v3/releases) から `EnhancedStreamChat-11.0.0-bs1.47.0.zip` をダウンロードし、`Plugins` フォルダをゲームフォルダへ上書きコピーする
+
+リリースには次の 2 つの zip が含まれる。
+
+- `EnhancedStreamChat-11.0.0-bs1.47.0.zip` … BeatMods 登録版の CatCore 1.1.0 向け。通常はこちらを使う
+- `EnhancedStreamChat-11.0.0-bs1.47.0-CatCore2.zip` … CatCore 2.0.0-alpha2 同梱版 (`Libs/CatCore.dll` と `Plugins/CatCore.manifest` を含む)。CatCore 2.0 を使っているユーザー向け
 
 ## 使い方
 
