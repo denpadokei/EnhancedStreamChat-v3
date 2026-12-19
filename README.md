@@ -28,6 +28,11 @@ Beat Saber のメニューとプレイ中の両方に Twitch チャットを表�
 2. BSIPA と上記の依存 MOD をインストールする
 3. [Releases](https://github.com/denpadokei/EnhancedStreamChat-v3/releases) から `EnhancedStreamChat-11.0.0-bs1.47.0.zip` をダウンロードし、`Plugins` フォルダをゲームフォルダへ上書きコピーする
 
+リリースには次の 2 つの zip が含まれる。
+
+- `EnhancedStreamChat-11.0.0-bs1.47.0.zip` … BeatMods 登録版の CatCore 1.1.0 向け。通常はこちらを使う
+- `EnhancedStreamChat-11.0.0-bs1.47.0-CatCore2.zip` … CatCore 2.0.0-alpha2 同梱版 (`Libs/CatCore.dll` と `Plugins/CatCore.manifest` を含む)。CatCore 2.0 を使っているユーザー向け
+
 ## 使い方
 
 1. ゲームを起動すると CatCore の設定 Web アプリが既定のブラウザで開く。ここで Twitch にログインし、表示したいチャンネルへ参加する
