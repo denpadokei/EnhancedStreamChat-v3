@@ -28,7 +28,7 @@ permissions:
 
 env:
   # CatCore 2.0 flavor で同梱する CatCore のリリースタグ (denpadokei/CatCore)
-  CATCORE2_VERSION: 2.0.0-alpha2
+  CATCORE2_VERSION: 2.0.0-alpha3
 
 jobs:
   build:

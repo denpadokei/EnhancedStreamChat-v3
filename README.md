@@ -31,7 +31,7 @@ Beat Saber のメニューとプレイ中の両方に Twitch チャットを表�
 リリースには次の 2 つの zip が含まれる。
 
 - `EnhancedStreamChat-11.0.0-bs1.47.0.zip` … BeatMods 登録版の CatCore 1.1.0 向け。通常はこちらを使う
-- `EnhancedStreamChat-11.0.0-bs1.47.0-CatCore2.zip` … CatCore 2.0.0-alpha2 同梱版 (`Libs/CatCore.dll` と `Plugins/CatCore.manifest` を含む)。CatCore 2.0 を使っているユーザー向け
+- `EnhancedStreamChat-11.0.0-bs1.47.0-CatCore2.zip` … CatCore 2.0.0-alpha3 同梱版 (`Libs/CatCore.dll` と `Plugins/CatCore.manifest` を含む)。CatCore 2.0 を使っているユーザー向け
 
 ## 使い方
 
