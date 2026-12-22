@@ -54,6 +54,8 @@ namespace EnhancedStreamChat.CatCoreWrapper
             this._chatServiceMultiplexer = this._instance.RunAllServices();
             this._twitchPratformService = this._chatServiceMultiplexer.GetTwitchPlatformService();
             this._twitchIrcService = typeof(TwitchService).GetField("_twitchIrcService", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(this._twitchPratformService);
+            this._ircstart = ResolveIrcMethod(this._twitchIrcService, "CatCore.Services.Twitch.Interfaces.ITwitchIrcService.Start", "Start");
+            this._ircstop = ResolveIrcMethod(this._twitchIrcService, "CatCore.Services.Twitch.Interfaces.ITwitchIrcService.Stop", "Stop");
             this._twitchPubSubServiceManager = this._twitchPratformService.GetPubSubService();
             this._twitchPubSubServiceManager.OnFollow += this.OnTwitchPubSubServiceManager_OnFollow;
             this._twitchPubSubServiceManager.OnRewardRedeemed += this.OnTwitchPubSubServiceManager_OnRewardRedeemed;
@@ -78,26 +80,60 @@ namespace EnhancedStreamChat.CatCoreWrapper
 
         public Task IrcStart()
         {
-            var task = this._ircstart?.Invoke(this._twitchIrcService, null);
+            if (this._twitchIrcService == null || this._ircstart == null) {
+                return Task.CompletedTask;
+            }
+            var task = this._ircstart.Invoke(this._twitchIrcService, null);
             return task as Task ?? Task.CompletedTask;
         }
 
         public Task IrcStop()
         {
-            var task = this._ircstop?.Invoke(this._twitchIrcService, null);
+            if (this._twitchIrcService == null || this._ircstop == null) {
+                return Task.CompletedTask;
+            }
+            var task = this._ircstop.Invoke(this._twitchIrcService, null);
             return task as Task ?? Task.CompletedTask;
+        }
+
+        private static MethodInfo ResolveIrcMethod(object instance, string explicitName, string fallbackName)
+        {
+            var type = instance?.GetType();
+            if (type == null) {
+                return null;
+            }
+            return type.GetMethod(explicitName, BindingFlags.NonPublic | BindingFlags.Instance)
+                ?? type.GetMethod(fallbackName, BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null);
         }
 
         public Task PubSubStart(object instance)
         {
-            var task = this._pubsubstart?.Invoke(instance, new object[] { false });
+            var method = ResolvePubSubMethod(instance, "CatCore.Services.Twitch.TwitchPubSubServiceExperimentalAgent.Start", "Start", typeof(bool));
+            if (method == null) {
+                return Task.CompletedTask;
+            }
+            var task = method.Invoke(instance, new object[] { false });
             return task as Task ?? Task.CompletedTask;
         }
 
         public Task PubSubStop(object instance)
         {
-            var task = this._pubsubstop?.Invoke(instance, new object[] { "Forced to go close" });
+            var method = ResolvePubSubMethod(instance, "CatCore.Services.Twitch.TwitchPubSubServiceExperimentalAgent.Stop", "Stop", typeof(string));
+            if (method == null) {
+                return Task.CompletedTask;
+            }
+            var task = method.Invoke(instance, new object[] { "Forced to go close" });
             return task as Task ?? Task.CompletedTask;
+        }
+
+        private static MethodInfo ResolvePubSubMethod(object instance, string explicitName, string fallbackName, Type parameterType)
+        {
+            var type = instance?.GetType();
+            if (type == null) {
+                return null;
+            }
+            return type.GetMethod(explicitName, BindingFlags.NonPublic | BindingFlags.Instance)
+                ?? type.GetMethod(fallbackName, BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance, null, new Type[] { parameterType }, null);
         }
         #endregion
         //ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*
@@ -179,10 +215,8 @@ namespace EnhancedStreamChat.CatCoreWrapper
         private ITwitchPubSubServiceManager _twitchPubSubServiceManager;
         private bool _disposedValue;
         private object _twitchIrcService;
-        private readonly MethodInfo _ircstart = Type.GetType("CatCore.Services.Twitch.TwitchIrcService, CatCore").GetMethod("CatCore.Services.Twitch.Interfaces.ITwitchIrcService.Start", BindingFlags.NonPublic | BindingFlags.Instance);
-        private readonly MethodInfo _ircstop = Type.GetType("CatCore.Services.Twitch.TwitchIrcService, CatCore").GetMethod("CatCore.Services.Twitch.Interfaces.ITwitchIrcService.Stop", BindingFlags.NonPublic | BindingFlags.Instance);
-        private readonly MethodInfo _pubsubstart = Type.GetType("CatCore.Services.Twitch.TwitchPubSubServiceExperimentalAgent, CatCore").GetMethod("CatCore.Services.Twitch.TwitchPubSubServiceExperimentalAgent.Start", BindingFlags.NonPublic | BindingFlags.Instance);
-        private readonly MethodInfo _pubsubstop = Type.GetType("CatCore.Services.Twitch.TwitchPubSubServiceExperimentalAgent, CatCore").GetMethod("CatCore.Services.Twitch.TwitchPubSubServiceExperimentalAgent.Stop", BindingFlags.NonPublic | BindingFlags.Instance);
+        private MethodInfo _ircstart;
+        private MethodInfo _ircstop;
         #endregion
         //ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*
         #region // 構築・破棄

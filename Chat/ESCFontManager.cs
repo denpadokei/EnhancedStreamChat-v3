@@ -1,4 +1,4 @@
-﻿using BeatSaberMarkupLanguage;
+using BeatSaberMarkupLanguage;
 using EnhancedStreamChat.Configuration;
 using EnhancedStreamChat.Graphics;
 using EnhancedStreamChat.Utilities;
@@ -30,17 +30,16 @@ namespace EnhancedStreamChat.Chat
         public bool IsInitialized { get; private set; } = false;
 
         private TMP_FontAsset _mainFont = null;
+        private bool _ownsMainFont = false;
 
         public TMP_FontAsset MainFont
         {
             get
             {
-                if (!this._mainFont) {
+                if (this._mainFont == null) {
                     return null;
                 }
-                if (this._mainFont.material.shader != BeatSaberUtils.TMPNoGlowFontShader) {
-                    this._mainFont.material.shader = BeatSaberUtils.TMPNoGlowFontShader;
-                }
+                _ = BeatSaberUtils.ApplyNoGlowShader(this._mainFont);
                 return this._mainFont;
             }
             private set => this._mainFont = value;
@@ -52,8 +51,8 @@ namespace EnhancedStreamChat.Chat
             get
             {
                 foreach (var font in this._fallbackFonts) {
-                    if (font.material.shader != BeatSaberUtils.TMPNoGlowFontShader) {
-                        font.material.shader = BeatSaberUtils.TMPNoGlowFontShader;
+                    if (font != null) {
+                        _ = BeatSaberUtils.ApplyNoGlowShader(font);
                     }
                 }
                 return this._fallbackFonts;
@@ -68,15 +67,55 @@ namespace EnhancedStreamChat.Chat
         public IEnumerator CreateChatFont()
         {
             this.IsInitialized = false;
-            yield return new WaitWhile(() => BeatSaberUtils.TMPNoGlowFontShader == null);
-            if (this.MainFont != null) {
-                GameObject.Destroy(this.MainFont);
+            yield return new WaitWhile(() => BeatSaberUtils.TMPNoGlowFontShader == null || BeatSaberUtils.ReferenceFontMaterial == null);
+            var fontName = this.ResolveFontName();
+            try {
+                this.PrepareLocalMainFont(fontName);
             }
-            foreach (var font in this.FallBackFonts) {
+            catch (Exception e) {
+                Logger.Error(e);
+            }
+            if (this._mainFont == null) {
+                yield return new WaitWhile(() => !FontManager.IsInitialized);
+            }
+            try {
+                this.BuildRemainingFonts(fontName);
+            }
+            catch (Exception e) {
+                Logger.Error(e);
+            }
+            finally {
+                this.IsInitialized = true;
+            }
+        }
+
+        private string ResolveFontName()
+        {
+            var fontName = this._pluginConfig.SystemFontName;
+            if (string.IsNullOrEmpty(fontName)) {
+                fontName = "Segoe UI";
+            }
+            return fontName;
+        }
+
+        /// <summary>
+        /// Clears previous fonts and loads the main font from local UserData sources
+        /// (FontAssets/Main bundle or ESC font file). Does not require BSML's FontManager.
+        /// </summary>
+        private void PrepareLocalMainFont(string fontName)
+        {
+            if (this._mainFont != null && this._ownsMainFont) {
+                UnityEngine.Object.Destroy(this._mainFont);
+            }
+            this._mainFont = null;
+            this._ownsMainFont = false;
+            foreach (var font in this._fallbackFonts) {
                 if (font != null) {
-                    GameObject.Destroy(font);
+                    UnityEngine.Object.Destroy(font);
                 }
             }
+            this._fallbackFonts.Clear();
+            this.FontInfo = null;
 
             if (!Directory.Exists(FontPath)) {
                 _ = Directory.CreateDirectory(FontPath);
@@ -88,38 +127,38 @@ namespace EnhancedStreamChat.Chat
                 _ = Directory.CreateDirectory(FallBackFontPath);
             }
 
-            var fontName = this._pluginConfig.SystemFontName;
-            TMP_FontAsset? asset = null;
-            AssetBundle? bundle = null;
+            // 1. Main font from UserData/FontAssets/Main/*.assets
+            var mainFonts = new List<TMP_FontAsset>();
             foreach (var filename in Directory.EnumerateFiles(MainFontPath, "*.assets", SearchOption.TopDirectoryOnly)) {
-                using (var fs = File.OpenRead(filename)) {
-                    bundle = AssetBundle.LoadFromStream(fs);
-                }
-                if (bundle != null) {
+                LoadFontsFromBundle(filename, mainFonts, stopAfterFirst: true);
+                if (mainFonts.Count > 0) {
                     break;
                 }
             }
-            if (bundle != null) {
-                foreach (var bundleItem in bundle.GetAllAssetNames()) {
-                    asset = bundle.LoadAsset<TMP_FontAsset>(Path.GetFileNameWithoutExtension(bundleItem));
-                    if (asset != null) {
-                        this.MainFont = asset;
-                        bundle.Unload(false);
-                        break;
-                    }
-                }
+            if (mainFonts.Count > 0) {
+                this._mainFont = mainFonts[0];
+                this._ownsMainFont = true;
             }
-            if (this.MainFont == null) {
+
+            // 2. Main font from UserData/ESC/*
+            if (this._mainFont == null) {
                 foreach (var fontFile in Directory.EnumerateFiles(FontPath, "*", SearchOption.TopDirectoryOnly)) {
                     try {
                         var font = new Font(fontFile);
                         font.RequestCharactersInTexture(JPAll.JPText);
                         font.name = Path.GetFileNameWithoutExtension(fontFile);
                         if (font.name.ToLower() == fontName.ToLower()) {
-                            asset = TMP_FontAsset.CreateFontAsset(font, 90, 6, GlyphRenderMode.SDFAA, 8192, 8192);
-                            asset.ReadFontAssetDefinition();
-                            this.MainFont = asset;
-                            break;
+                            var created = TMP_FontAsset.CreateFontAsset(font, 90, 6, GlyphRenderMode.SDFAA, 8192, 8192);
+                            if (created != null) {
+                                created.ReadFontAssetDefinition();
+                                if (BeatSaberUtils.EnsureFontMaterial(created)) {
+                                    this._mainFont = created;
+                                    this._ownsMainFont = true;
+                                    break;
+                                }
+                                Logger.Warn($"Font '{fontFile}' has no usable material; skipping it.");
+                                UnityEngine.Object.Destroy(created);
+                            }
                         }
                     }
                     catch (Exception e) {
@@ -127,52 +166,113 @@ namespace EnhancedStreamChat.Chat
                     }
                 }
             }
-            if (this.MainFont == null) {
-                yield return new WaitWhile(() => !FontManager.IsInitialized);
-                if (FontManager.TryGetTMPFontByFamily(fontName, out asset)) {
-                    asset.ReadFontAssetDefinition();
-                    asset.material.shader = BeatSaberUtils.TMPNoGlowFontShader;
-                    this.MainFont = asset;
+
+        }
+
+        /// <summary>
+        /// Resolves the main font via BSML/OS fonts when no local main font was found, then loads
+        /// the fallback fonts and creates the font info.
+        /// </summary>
+        private void BuildRemainingFonts(string fontName)
+        {
+            // 3. Main font from BSML / OS fonts
+            if (this._mainFont == null) {
+                if (BeatSaberUtils.TryGetTMPFontByFamily(fontName, out var systemFont) && systemFont != null) {
+                    this._mainFont = systemFont;
                 }
                 else {
                     Logger.Error($"Could not find font {fontName}! Falling back to Segoe UI");
                     fontName = "Segoe UI";
-                    _ = FontManager.TryGetTMPFontByFamily(fontName, out asset);
-                    asset.ReadFontAssetDefinition();
-                    this.MainFont = asset;
-                }
-            }
-            this._fallbackFonts.Clear();
-            foreach (var fallbackFontPath in Directory.EnumerateFiles(FallBackFontPath, "*.assets")) {
-                using (var fs = File.OpenRead(fallbackFontPath)) {
-                    bundle = AssetBundle.LoadFromStream(fs);
-                }
-                if (bundle == null) {
-                    continue;
-                }
-                foreach (var bundleItem in bundle.GetAllAssetNames()) {
-                    asset = bundle.LoadAsset<TMP_FontAsset>(Path.GetFileNameWithoutExtension(bundleItem));
-                    if (asset != null) {
-                        this._fallbackFonts.Add(asset);
+                    if (BeatSaberUtils.TryGetTMPFontByFamily(fontName, out systemFont) && systemFont != null) {
+                        this._mainFont = systemFont;
+                    }
+                    else {
+                        Logger.Error("Could not find Segoe UI! Falling back to BSML main text font.");
+                        var mainTextFont = BeatSaberUI.MainTextFont;
+                        if (mainTextFont != null) {
+                            this._mainFont = mainTextFont;
+                        }
+                        else {
+                            Logger.Error("No usable font is available.");
+                        }
                     }
                 }
-                bundle.Unload(false);
             }
+
+            // Fallback fonts from UserData/FontAssets/FallBack/*.assets
+            foreach (var fallbackFontPath in Directory.EnumerateFiles(FallBackFontPath, "*.assets")) {
+                LoadFontsFromBundle(fallbackFontPath, this._fallbackFonts, stopAfterFirst: false);
+            }
+            // Fallback fonts from OS Meiryo
             foreach (var osFontPath in Font.GetPathsToOSFonts()) {
                 if (Path.GetFileNameWithoutExtension(osFontPath).ToLower() != "meiryo") {
                     continue;
                 }
-                var meiryo = new Font(osFontPath)
-                {
-                    name = Path.GetFileNameWithoutExtension(osFontPath)
-                };
-                asset = TMP_FontAsset.CreateFontAsset(meiryo);
-                this._fallbackFonts.Add(asset);
+                try {
+                    var meiryo = new Font(osFontPath)
+                    {
+                        name = Path.GetFileNameWithoutExtension(osFontPath)
+                    };
+                    var meiryoAsset = TMP_FontAsset.CreateFontAsset(meiryo);
+                    if (meiryoAsset == null) {
+                        continue;
+                    }
+                    if (BeatSaberUtils.EnsureFontMaterial(meiryoAsset)) {
+                        this._fallbackFonts.Add(meiryoAsset);
+                    }
+                    else {
+                        Logger.Warn($"OS fallback font '{osFontPath}' has no usable material; skipping it.");
+                        UnityEngine.Object.Destroy(meiryoAsset);
+                    }
+                }
+                catch (Exception e) {
+                    Logger.Error(e);
+                }
             }
-            if (this.MainFont != null) {
-                this.FontInfo = new EnhancedFontInfo(this.MainFont);
+
+            if (this._mainFont != null) {
+                this.FontInfo = new EnhancedFontInfo(this._mainFont);
             }
-            this.IsInitialized = true;
+        }
+
+        /// <summary>
+        /// Loads TMP_FontAsset(s) from an asset bundle, rebuilding their materials and copying atlas
+        /// textures (BSML CopyFontAsset pattern) before the bundle is unloaded.
+        /// The file stream is kept open until all assets have been loaded and copied.
+        /// </summary>
+        private static void LoadFontsFromBundle(string path, List<TMP_FontAsset> results, bool stopAfterFirst)
+        {
+            FileStream? stream = null;
+            AssetBundle? bundle = null;
+            try {
+                stream = File.OpenRead(path);
+                bundle = AssetBundle.LoadFromStream(stream);
+                if (bundle == null) {
+                    return;
+                }
+                foreach (var bundleItem in bundle.GetAllAssetNames()) {
+                    var asset = bundle.LoadAsset<TMP_FontAsset>(Path.GetFileNameWithoutExtension(bundleItem));
+                    if (asset == null) {
+                        continue;
+                    }
+                    if (!BeatSaberUtils.TryNormalizeFontAsset(asset)) {
+                        Logger.Warn($"Font asset '{bundleItem}' in '{Path.GetFileName(path)}' could not be used (invalid material/atlas); skipping it.");
+                        UnityEngine.Object.Destroy(asset);
+                        continue;
+                    }
+                    results.Add(asset);
+                    if (stopAfterFirst) {
+                        break;
+                    }
+                }
+            }
+            catch (Exception e) {
+                Logger.Error(e);
+            }
+            finally {
+                bundle?.Unload(false);
+                stream?.Dispose();
+            }
         }
     }
 }

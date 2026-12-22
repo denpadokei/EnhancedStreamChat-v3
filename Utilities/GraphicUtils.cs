@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System;
+using System.IO;
 using System.Reflection;
 using UnityEngine;
 
@@ -6,6 +7,10 @@ namespace EnhancedStreamChat.Utilities
 {
     public class GraphicUtils
     {
+        // Invoke the byte[] overload through a delegate so net48 builds do not need to resolve
+        // the ReadOnlySpan<byte> overload added to UnityEngine.ImageConversionModule in 1.47.
+        private static readonly Func<Texture2D, byte[], bool> s_loadImage = CreateLoadImageDelegate();
+
         public static Texture2D? LoadTextureRaw(byte[]? file)
         {
             if (file == null || file.Length == 0) {
@@ -13,7 +18,7 @@ namespace EnhancedStreamChat.Utilities
             }
 
             var tex2D = new Texture2D(2, 2);
-            return tex2D.LoadImage(file) ? tex2D : null;
+            return s_loadImage(tex2D, file) ? tex2D : null;
         }
 
         public static Texture2D? LoadTextureFromFile(string filePath)
@@ -56,6 +61,20 @@ namespace EnhancedStreamChat.Utilities
             var data = new byte[stream.Length];
             _ = stream.Read(data, 0, (int)stream.Length);
             return data;
+        }
+
+        private static Func<Texture2D, byte[], bool> CreateLoadImageDelegate()
+        {
+            var method = typeof(ImageConversion).GetMethod(
+                "LoadImage",
+                BindingFlags.Public | BindingFlags.Static,
+                null,
+                new[] { typeof(Texture2D), typeof(byte[]) },
+                null);
+            if (method == null) {
+                throw new MissingMethodException(nameof(ImageConversion), "LoadImage(Texture2D, byte[])");
+            }
+            return (Func<Texture2D, byte[], bool>)Delegate.CreateDelegate(typeof(Func<Texture2D, byte[], bool>), method);
         }
     }
 }
