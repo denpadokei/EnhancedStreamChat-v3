@@ -14,74 +14,122 @@ namespace EnhancedStreamChat.Chat
     /// </summary>
     internal static class EventSubMessageFormatter
     {
-        public static string FormatHypeTrainBegin(HypeTrainEvent data)
+        public static string FormatHypeTrainBegin(HypeTrainEvent? data)
         {
-            return $"🚂 Hype Train started! (Level {data.Level})";
+            if (!data.HasValue) {
+                return null;
+            }
+            var value = data.Value;
+            return $"🚂 Hype Train started! (Level {value.Level})";
         }
 
-        public static string FormatHypeTrainEnd(HypeTrainEvent data)
+        public static string FormatHypeTrainEnd(HypeTrainEvent? data)
         {
-            return $"🚂 Hype Train ended at Level {data.Level} (Total: {FormatNumber(data.Total)})";
+            if (!data.HasValue) {
+                return null;
+            }
+            var value = data.Value;
+            return $"🚂 Hype Train ended at Level {value.Level} (Total: {FormatNumber(value.Total)})";
         }
 
-        public static string FormatGoalBegin(GoalEvent data)
+        public static string FormatGoalBegin(GoalEvent? data)
         {
-            return $"🎯 Goal started: {FormatGoal(data)}";
+            if (!data.HasValue) {
+                return null;
+            }
+            var value = data.Value;
+            return $"🎯 Goal started: {FormatGoal(value)}";
         }
 
-        public static string FormatGoalEnd(GoalEvent data)
+        public static string FormatGoalEnd(GoalEvent? data)
         {
-            var result = data.IsAchieved == true ? "achieved" : "not achieved";
-            return $"🎯 Goal ended: {FormatGoal(data)} ({result})";
+            if (!data.HasValue) {
+                return null;
+            }
+            var value = data.Value;
+            var result = value.IsAchieved == true ? "achieved" : "not achieved";
+            return $"🎯 Goal ended: {FormatGoal(value)} ({result})";
         }
 
-        public static string FormatCharityCampaignStarted(CharityCampaignEvent data)
+        public static string FormatCharityCampaignStarted(CharityCampaignEvent? data)
         {
-            return $"💖 Charity campaign started: {FormatCharity(data.CharityName)} ({FormatAmount(data.CurrentAmount)} / {FormatAmount(data.TargetAmount)})";
+            if (!data.HasValue) {
+                return null;
+            }
+            var value = data.Value;
+            return $"💖 Charity campaign started: {FormatCharity(value.CharityName)} ({FormatAmount(value.CurrentAmount)} / {FormatAmount(value.TargetAmount)})";
         }
 
-        public static string FormatCharityCampaignStopped(CharityCampaignEvent data)
+        public static string FormatCharityCampaignStopped(CharityCampaignEvent? data)
         {
-            return $"💖 Charity campaign ended: {FormatCharity(data.CharityName)} ({FormatAmount(data.CurrentAmount)} raised)";
+            if (!data.HasValue) {
+                return null;
+            }
+            var value = data.Value;
+            return $"💖 Charity campaign ended: {FormatCharity(value.CharityName)} ({FormatAmount(value.CurrentAmount)} raised)";
         }
 
-        public static string FormatShoutoutReceived(ShoutoutReceivedEvent data)
+        public static string FormatShoutoutReceived(ShoutoutReceivedEvent? data)
         {
-            var name = DisplayName(data.FromBroadcasterUserName, data.FromBroadcasterUserLogin);
-            return data.ViewerCount > 0
-                ? $"📣 {name} sent a shoutout! ({FormatNumber(data.ViewerCount)} viewers)"
+            if (!data.HasValue) {
+                return null;
+            }
+            var value = data.Value;
+            var name = DisplayName(value.FromBroadcasterUserName, value.FromBroadcasterUserLogin);
+            return value.ViewerCount > 0
+                ? $"📣 {name} sent a shoutout! ({FormatNumber(value.ViewerCount)} viewers)"
                 : $"📣 {name} sent a shoutout!";
         }
 
-        public static string FormatUserBanned(BanEvent data)
+        public static string FormatUserBanned(BanEvent? data)
         {
-            var name = DisplayName(data.UserName, data.UserLogin);
-            var moderator = DisplayName(data.ModeratorUserName, data.ModeratorUserLogin);
-            var action = data.IsPermanent ? "banned" : "timed out";
+            if (!data.HasValue) {
+                return null;
+            }
+            var value = data.Value;
+            var name = DisplayName(value.UserName, value.UserLogin);
+            var moderator = DisplayName(value.ModeratorUserName, value.ModeratorUserLogin);
+            var action = value.IsPermanent ? "banned" : "timed out";
             var message = $"🔨 {name} was {action} by {moderator}";
-            return string.IsNullOrWhiteSpace(data.Reason) ? message : $"{message} (reason: {data.Reason})";
+            return string.IsNullOrWhiteSpace(value.Reason) ? message : $"{message} (reason: {value.Reason})";
         }
 
-        public static string FormatUserUnbanned(UnbanEvent data)
+        public static string FormatUserUnbanned(UnbanEvent? data)
         {
-            var name = DisplayName(data.UserName, data.UserLogin);
-            var moderator = DisplayName(data.ModeratorUserName, data.ModeratorUserLogin);
+            if (!data.HasValue) {
+                return null;
+            }
+            var value = data.Value;
+            var name = DisplayName(value.UserName, value.UserLogin);
+            var moderator = DisplayName(value.ModeratorUserName, value.ModeratorUserLogin);
             return $"🔓 {name} was unbanned by {moderator}";
         }
 
-        public static string FormatAutomaticRewardRedeemed(AutomaticRewardRedemptionEvent data)
+        public static string FormatAutomaticRewardRedeemed(AutomaticRewardRedemptionEvent? data)
         {
-            var name = DisplayName(data.UserName, data.UserLogin);
-            var message = $"✨ {name} used {FormatRewardType(data.Reward.Type)}";
-            return data.Reward.Emote is { } emote && !string.IsNullOrEmpty(emote.Name) ? $"{message} ({emote.Name})" : message;
+            if (!data.HasValue) {
+                return null;
+            }
+            var value = data.Value;
+            var name = DisplayName(value.UserName, value.UserLogin);
+            // Reward is a value type in CatCore 2.0; its string and nullable members can still be null.
+            var reward = value.Reward;
+            var message = $"✨ {name} used {FormatRewardType(reward.Type)}";
+            return reward.Emote is { } emote && !string.IsNullOrEmpty(emote.Name) ? $"{message} ({emote.Name})" : message;
         }
 
-        public static string FormatCustomPowerUpRedeemed(CustomPowerUpRedemptionEvent data)
+        public static string FormatCustomPowerUpRedeemed(CustomPowerUpRedemptionEvent? data)
         {
-            var name = DisplayName(data.UserName, data.UserLogin);
-            var title = string.IsNullOrWhiteSpace(data.CustomPowerUp.Title) ? "a custom Power-up" : data.CustomPowerUp.Title;
-            var message = $"⚡ {name} used {title} ({FormatNumber(data.CustomPowerUp.Bits)} bits)";
-            return string.IsNullOrWhiteSpace(data.UserInput) ? message : $"{message}: {data.UserInput}";
+            if (!data.HasValue) {
+                return null;
+            }
+            var value = data.Value;
+            var name = DisplayName(value.UserName, value.UserLogin);
+            // CustomPowerUp is a value type in CatCore 2.0; its string members can still be null.
+            var powerUp = value.CustomPowerUp;
+            var title = string.IsNullOrWhiteSpace(powerUp.Title) ? "a custom Power-up" : powerUp.Title;
+            var message = $"⚡ {name} used {title} ({FormatNumber(powerUp.Bits)} bits)";
+            return string.IsNullOrWhiteSpace(value.UserInput) ? message : $"{message}: {value.UserInput}";
         }
 
         private static string FormatGoal(GoalEvent data)
@@ -107,14 +155,18 @@ namespace EnhancedStreamChat.Chat
             };
         }
 
-        private static string FormatAmount(CharityAmount amount)
+        private static string FormatAmount(CharityAmount? amount)
         {
-            var value = (decimal)amount.Value;
-            for (var i = 0; i < amount.DecimalPlaces; i++) {
+            if (!amount.HasValue) {
+                return "unknown";
+            }
+            var amountValue = amount.Value;
+            var value = (decimal)amountValue.Value;
+            for (var i = 0; i < amountValue.DecimalPlaces; i++) {
                 value /= 10m;
             }
             var text = value.ToString("0.##", CultureInfo.InvariantCulture);
-            return string.IsNullOrEmpty(amount.Currency) ? text : $"{text} {amount.Currency}";
+            return string.IsNullOrEmpty(amountValue.Currency) ? text : $"{text} {amountValue.Currency}";
         }
 
         private static string FormatNumber(int value)

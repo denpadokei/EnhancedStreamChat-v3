@@ -185,36 +185,76 @@ namespace EnhancedStreamChat.CatCoreWrapper
         /// </summary>
         public async Task<IReadOnlyDictionary<string, IChatBadge>> GetChatBadgesAsync(string channelId)
         {
-            if (string.IsNullOrEmpty(channelId) || this._twitchPratformService == null) {
+            if (string.IsNullOrEmpty(channelId)) {
                 return null;
             }
+            if (!IsValidTwitchChannelId(channelId)) {
+                Logger.Warn($"Cannot retrieve chat badges for invalid Twitch channel id \"{channelId}\".");
+                return null;
+            }
+            if (this._twitchPratformService == null) {
+                return null;
+            }
+            Task<IReadOnlyDictionary<string, IChatBadge>> globalBadgesTask = null;
             try {
                 var helixApiService = this._twitchPratformService.GetHelixApiService();
-                var globalBadgesTask = this._globalBadgesTask ??= this.FetchGlobalBadgesAsync(helixApiService);
+                lock (this._globalBadgesLock) {
+                    // Never keep a faulted or canceled request cached; concurrent callers share a healthy in-flight request.
+                    if (this._globalBadgesTask == null || this._globalBadgesTask.IsFaulted || this._globalBadgesTask.IsCanceled) {
+                        this._globalBadgesTask = this.FetchGlobalBadgesAsync(helixApiService);
+                    }
+                    globalBadgesTask = this._globalBadgesTask;
+                }
                 var channelBadgesTask = this.FetchChannelBadgesAsync(helixApiService, channelId);
-                var globalBadges = await globalBadgesTask.ConfigureAwait(false);
-                var channelBadges = await channelBadgesTask.ConfigureAwait(false);
+                IReadOnlyDictionary<string, IChatBadge> globalBadges = null;
+                IReadOnlyDictionary<string, IChatBadge> channelBadges = null;
+                Exception globalException = null;
+                Exception channelException = null;
+                try {
+                    globalBadges = await globalBadgesTask.ConfigureAwait(false);
+                }
+                catch (Exception e) {
+                    globalException = e;
+                }
+                try {
+                    channelBadges = await channelBadgesTask.ConfigureAwait(false);
+                }
+                catch (Exception e) {
+                    channelException = e;
+                }
+                if (globalException != null) {
+                    this.ResetGlobalBadgesTask(globalBadgesTask);
+                    Logger.Error($"Failed to retrieve the global Twitch chat badges for channel {channelId}. {globalException}");
+                }
+                if (channelException != null) {
+                    Logger.Error($"Failed to retrieve the Twitch chat badges for channel {channelId}. {channelException}");
+                }
+                if (globalException != null || channelException != null) {
+                    return null;
+                }
                 if (globalBadges == null) {
                     // Do not cache a failed request, so that it can be retried by the next message.
-                    this._globalBadgesTask = null;
+                    this.ResetGlobalBadgesTask(globalBadgesTask);
+                    Logger.Warn($"Failed to retrieve the global Twitch chat badges for channel {channelId}: the global badges response had no data.");
+                    return null;
                 }
-                if (globalBadges == null && channelBadges == null) {
+                if (channelBadges == null) {
+                    Logger.Warn($"Failed to retrieve the channel Twitch chat badges for channel {channelId}: the channel badges response had no data.");
                     return null;
                 }
                 var badges = new Dictionary<string, IChatBadge>(StringComparer.Ordinal);
-                if (globalBadges != null) {
-                    foreach (var badge in globalBadges) {
-                        badges[badge.Key] = badge.Value;
-                    }
+                foreach (var badge in globalBadges) {
+                    badges[badge.Key] = badge.Value;
                 }
-                if (channelBadges != null) {
-                    foreach (var badge in channelBadges) {
-                        badges[badge.Key] = badge.Value;
-                    }
+                foreach (var badge in channelBadges) {
+                    badges[badge.Key] = badge.Value;
                 }
                 return badges;
             }
             catch (Exception e) {
+                if (globalBadgesTask != null) {
+                    this.ResetGlobalBadgesTask(globalBadgesTask);
+                }
                 Logger.Error($"Failed to retrieve chat badges for channel {channelId}. {e}");
                 return null;
             }
@@ -225,7 +265,14 @@ namespace EnhancedStreamChat.CatCoreWrapper
         /// </summary>
         public async Task<string> GetChannelDisplayNameAsync(string channelId)
         {
-            if (string.IsNullOrEmpty(channelId) || this._twitchPratformService == null) {
+            if (string.IsNullOrEmpty(channelId)) {
+                return null;
+            }
+            if (!IsValidTwitchChannelId(channelId)) {
+                Logger.Warn($"Cannot resolve the display name for invalid Twitch channel id \"{channelId}\".");
+                return null;
+            }
+            if (this._twitchPratformService == null) {
                 return null;
             }
             try {
@@ -361,13 +408,59 @@ namespace EnhancedStreamChat.CatCoreWrapper
         private async Task<IReadOnlyDictionary<string, IChatBadge>> FetchGlobalBadgesAsync(ITwitchHelixApiService helixApiService)
         {
             var response = await helixApiService.GetGlobalBadges().ConfigureAwait(false);
-            return response.HasValue ? ParseBadges("TwitchGlobalBadge_", response.Value.Data) : null;
+            if (!response.HasValue) {
+                return null;
+            }
+            var value = response.Value;
+            if (value.Data == null) {
+                return null;
+            }
+            return ParseBadges("TwitchGlobalBadge_", value.Data);
         }
 
         private async Task<IReadOnlyDictionary<string, IChatBadge>> FetchChannelBadgesAsync(ITwitchHelixApiService helixApiService, string channelId)
         {
             var response = await helixApiService.GetBadgesForChannel(channelId).ConfigureAwait(false);
-            return response.HasValue ? ParseBadges($"TwitchChannelBadge_{channelId}", response.Value.Data) : null;
+            if (!response.HasValue) {
+                return null;
+            }
+            var value = response.Value;
+            if (value.Data == null) {
+                return null;
+            }
+            return ParseBadges($"TwitchChannelBadge_{channelId}", value.Data);
+        }
+
+        private void ResetGlobalBadgesTask(Task<IReadOnlyDictionary<string, IChatBadge>> task)
+        {
+            if (task == null) {
+                return;
+            }
+            lock (this._globalBadgesLock) {
+                if (ReferenceEquals(this._globalBadgesTask, task)) {
+                    this._globalBadgesTask = null;
+                }
+            }
+        }
+
+        private static bool IsValidTwitchChannelId(string channelId)
+        {
+            if (string.IsNullOrEmpty(channelId)) {
+                return false;
+            }
+            for (var i = 0; i < channelId.Length; i++) {
+                if (channelId[i] < '0' || channelId[i] > '9') {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static bool IsValidBadgeImageUrl(string url)
+        {
+            return !string.IsNullOrWhiteSpace(url)
+                && Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
         }
 
         private static IReadOnlyDictionary<string, IChatBadge> ParseBadges(string idPrefix, IReadOnlyList<BadgeData> badgeData)
@@ -381,8 +474,13 @@ namespace EnhancedStreamChat.CatCoreWrapper
                     continue;
                 }
                 foreach (var version in badge.Versions) {
+                    var imageUrl = version.ImageUrl4X;
+                    if (!IsValidBadgeImageUrl(imageUrl)) {
+                        Logger.Warn($"Skipping Twitch badge \"{badge.SetId}/{version.Id}\" because its image URL is not a valid absolute http(s) URI.");
+                        continue;
+                    }
                     var identifier = $"{badge.SetId}/{version.Id}";
-                    badges[identifier] = new TwitchBadge(idPrefix + identifier, badge.SetId, version.ImageUrl4X);
+                    badges[identifier] = new TwitchBadge(idPrefix + identifier, badge.SetId, imageUrl);
                 }
             }
             return badges;
@@ -413,6 +511,7 @@ namespace EnhancedStreamChat.CatCoreWrapper
 #if CATCORE2
         private ITwitchEventSubService _twitchEventSubService;
 #endif
+        private readonly object _globalBadgesLock = new object();
         private Task<IReadOnlyDictionary<string, IChatBadge>> _globalBadgesTask;
         private bool _disposedValue;
         private object _twitchIrcService;
@@ -446,18 +545,23 @@ namespace EnhancedStreamChat.CatCoreWrapper
 #pragma warning restore CS0618
 
 #if CATCORE2
-                    if (this._twitchEventSubService != null) {
-                        this._twitchEventSubService.HypeTrain.OnBegin -= this.EventSubHypeTrainOnBegin;
-                        this._twitchEventSubService.HypeTrain.OnEnd -= this.EventSubHypeTrainOnEnd;
-                        this._twitchEventSubService.Goal.OnBegin -= this.EventSubGoalOnBegin;
-                        this._twitchEventSubService.Goal.OnEnd -= this.EventSubGoalOnEnd;
-                        this._twitchEventSubService.Charity.OnStarted -= this.EventSubCharityOnStarted;
-                        this._twitchEventSubService.Charity.OnStopped -= this.EventSubCharityOnStopped;
-                        this._twitchEventSubService.ChannelActivity.OnShoutoutReceived -= this.EventSubChannelActivityOnShoutoutReceived;
-                        this._twitchEventSubService.Moderation.OnBanned -= this.EventSubModerationOnBanned;
-                        this._twitchEventSubService.Moderation.OnUnbanned -= this.EventSubModerationOnUnbanned;
-                        this._twitchEventSubService.ChannelPoints.OnAutomaticRewardRedeemed -= this.EventSubChannelPointsOnAutomaticRewardRedeemed;
-                        this._twitchEventSubService.ChannelActivity.OnCustomPowerUpRedeemed -= this.EventSubChannelActivityOnCustomPowerUpRedeemed;
+                    try {
+                        if (this._twitchEventSubService != null) {
+                            this._twitchEventSubService.HypeTrain.OnBegin -= this.EventSubHypeTrainOnBegin;
+                            this._twitchEventSubService.HypeTrain.OnEnd -= this.EventSubHypeTrainOnEnd;
+                            this._twitchEventSubService.Goal.OnBegin -= this.EventSubGoalOnBegin;
+                            this._twitchEventSubService.Goal.OnEnd -= this.EventSubGoalOnEnd;
+                            this._twitchEventSubService.Charity.OnStarted -= this.EventSubCharityOnStarted;
+                            this._twitchEventSubService.Charity.OnStopped -= this.EventSubCharityOnStopped;
+                            this._twitchEventSubService.ChannelActivity.OnShoutoutReceived -= this.EventSubChannelActivityOnShoutoutReceived;
+                            this._twitchEventSubService.Moderation.OnBanned -= this.EventSubModerationOnBanned;
+                            this._twitchEventSubService.Moderation.OnUnbanned -= this.EventSubModerationOnUnbanned;
+                            this._twitchEventSubService.ChannelPoints.OnAutomaticRewardRedeemed -= this.EventSubChannelPointsOnAutomaticRewardRedeemed;
+                            this._twitchEventSubService.ChannelActivity.OnCustomPowerUpRedeemed -= this.EventSubChannelActivityOnCustomPowerUpRedeemed;
+                        }
+                    }
+                    catch (Exception e) {
+                        Logger.Warn($"Failed to unsubscribe from CatCore EventSub events during dispose; continuing cleanup. {e}");
                     }
 #endif
 

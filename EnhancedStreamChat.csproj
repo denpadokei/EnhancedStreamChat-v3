@@ -170,6 +170,10 @@
   <PropertyGroup>
     <CatCoreFlavor Condition="'$(CatCoreFlavor)' == ''">BeatMods</CatCoreFlavor>
     <DefineConstants Condition="'$(CatCoreFlavor)' == '2.0.0'">$(DefineConstants);CATCORE2</DefineConstants>
+    <!-- Libs\CatCore2 holds the local-only CatCore 2.0 DLL used by the CatCoreFlavor=2.0.0 reference.
+         Exclude it from the SDK's default items so the default (BeatMods CatCore 1.1.0) build does not
+         pick Libs\CatCore2\CatCore.dll up as a CandidateAssemblyFile and reference CatCore 2.0.0.0 instead. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Libs\CatCore2\**</DefaultItemExcludes>
   </PropertyGroup>
   <!-- CatCore 2.0 flavor: bundle CatCore into the release artifact/zip (not on BeatMods). -->
   <Target Name="AddCatCoreToOutput" AfterTargets="BSMT_SetOutputs" BeforeTargets="CopyToArtifactDestination" Condition="'$(CatCoreFlavor)' == '2.0.0'">
