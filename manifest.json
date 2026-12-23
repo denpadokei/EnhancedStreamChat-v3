@@ -3,14 +3,14 @@
   "id": "EnhancedStreamChat",
   "name": "Enhanced Stream Chat",
   "author": "denpadokei",
-  "version": "11.0.0",
+  "version": "11.0.1",
   "description": "Enhanced Stream Chat is a rich text chat integration mod, with full unicode, emote, and emoji support.",
   "gameVersion": "1.40.8",
   "dependsOn": {
     "BSIPA": "^4.3.6",
     "BeatSaberMarkupLanguage": "^1.12.5",
     "BS Utils": "^1.14.2",
-    "CatCore": "^2.0.0-alpha2",
+    "CatCore": "^1.1.0 || ^2.0.0-alpha2",
     "SiraUtil": "^3.2.1",
     "CameraUtils": "^1.0.7"
   },

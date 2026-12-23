@@ -108,7 +108,9 @@ namespace EnhancedStreamChat.Chat
                     }
                     badgeInfos.Add(badgeInfo);
                 }
-                var sb = buildMessage == BuildMessageTarget.Main ? new StringBuilder(msg.Message) : new StringBuilder(msg.SubMessage);
+                var sb = buildMessage == BuildMessageTarget.Main
+                    ? new StringBuilder(StripGigantifiedEmotePlaceholders(msg.Message))
+                    : new StringBuilder(StripGigantifiedEmotePlaceholders(msg.SubMessage));
                 IChatEmote gigantifiedEmote = null;
                 if (msg.IsGigantifiedEmote) {
                     // Twitch only enlarges the last emote of a gigantified message.
@@ -161,7 +163,7 @@ namespace EnhancedStreamChat.Chat
                     }
                 }
                 // Replace all instances of < with a zero-width non-breaking character so that user text cannot use rich text tags.
-                _ = sb.Replace("<", "<\u2060");
+                _ = EscapeRichText(sb);
                 if (gigantifiedEmote != null) {
                     // Twitch displays the gigantified emote on a new line, separate from the rest of the message.
                     _ = sb.Replace(GigantifiedEmoteStart.ToString(), $"\n<size={this.GetGigantifiedEmoteScale()}%>");
@@ -199,10 +201,12 @@ namespace EnhancedStreamChat.Chat
                     string sharedChatLabel = null;
                     if (buildMessage == BuildMessageTarget.Main && msg.IsSharedChatMessage && this._config.ShowSharedChatChannel) {
                         var sourceChannelName = await this._sharedChatResolver.GetChannelNameAsync(msg.SourceChannelId).ConfigureAwait(false);
-                        sharedChatLabel = $"<color={SharedChatLabelColor}>[{sourceChannelName ?? "shared"}]</color> ";
+                        sharedChatLabel = $"<color={SharedChatLabelColor}>[{EscapeRichText(sourceChannelName) ?? "shared"}]</color> ";
                     }
-                    var nameColorCode = msg.Sender?.Color;
-                    if (ColorUtility.TryParseHtmlString(nameColorCode?.Substring(0, 7), out var nameColor)) {
+                    var senderDisplayName = EscapeRichText(msg.Sender?.DisplayName) ?? string.Empty;
+                    var nameColorCode = "#FFFFFFFF";
+                    var rawColorCode = msg.Sender?.Color;
+                    if (rawColorCode != null && rawColorCode.Length >= 7 && ColorUtility.TryParseHtmlString(rawColorCode.Substring(0, 7), out var nameColor)) {
                         if (nameColor == Color.white && !s_senderColor.TryGetValue(msg.Sender?.UserName, out nameColor)) {
                             nameColor = new Color((float)this._random.Next(0, 100000) / 100000, (float)this._random.Next(0, 100000) / 100000, (float)this._random.Next(0, 100000) / 100000);
                             _ = s_senderColor.TryAdd(msg.Sender?.UserName, nameColor);
@@ -217,12 +221,12 @@ namespace EnhancedStreamChat.Chat
                     }
                     if (msg.IsActionMessage) {
                         // Message becomes the color of their name if it's an action message
-                        _ = sb.Insert(0, $"<color={nameColorCode}><b>{msg.Sender?.DisplayName}</b> ");
+                        _ = sb.Insert(0, $"<color={nameColorCode}><b>{senderDisplayName}</b> ");
                         _ = sb.Append("</color>");
                     }
                     else {
                         // Insert username w/ color
-                        _ = sb.Insert(0, $"<color={nameColorCode}><b>{msg.Sender?.DisplayName}</b></color>: ");
+                        _ = sb.Insert(0, $"<color={nameColorCode}><b>{senderDisplayName}</b></color>: ");
                     }
                     if (sharedChatLabel != null) {
                         // Inserted after the username and before the badges so the final order is badges, source channel, username.
@@ -247,9 +251,27 @@ namespace EnhancedStreamChat.Chat
                 return sb.ToString();
             }
             catch (Exception ex) {
-                Logger.Error($"An exception occurred in ChatMessageBuilder while parsing msg with {msg.Emotes.Count} emotes. Msg: \"{msg.Message}\". {ex}");
+                Logger.Error($"An exception occurred in ChatMessageBuilder while parsing msg with {msg?.Emotes?.Count ?? 0} emotes. Msg: \"{msg?.Message}\". {ex}");
             }
-            return msg.Message;
+            return EscapeRichText(msg?.Message) ?? string.Empty;
+        }
+
+        private static string EscapeRichText(string text)
+        {
+            return string.IsNullOrEmpty(text) ? text : text.Replace("<", "<\u2060");
+        }
+
+        private static StringBuilder EscapeRichText(StringBuilder sb)
+        {
+            return sb.Replace("<", "<\u2060");
+        }
+
+        private static string StripGigantifiedEmotePlaceholders(string text)
+        {
+            if (string.IsNullOrEmpty(text)) {
+                return string.Empty;
+            }
+            return text.Replace(GigantifiedEmoteStart.ToString(), string.Empty).Replace(GigantifiedEmoteEnd.ToString(), string.Empty);
         }
 
         private async Task<IReadOnlyList<IChatBadge>> GetDisplayBadgesAsync(IESCChatMessage msg)
@@ -258,8 +280,13 @@ namespace EnhancedStreamChat.Chat
             if (sharedChatBadges != null) {
                 return sharedChatBadges;
             }
+            if (msg.IsSharedChatMessage) {
+                // Do not fall back to the local channel's badges when the source channel's badges could not be resolved.
+                return Array.Empty<IChatBadge>();
+            }
             if (msg.Sender is TwitchUser twitchUser) {
-                return twitchUser.Badges;
+                IReadOnlyList<IChatBadge> localBadges = twitchUser.Badges;
+                return localBadges ?? Array.Empty<IChatBadge>();
             }
             return Array.Empty<IChatBadge>();
         }

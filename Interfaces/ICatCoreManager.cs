@@ -1,10 +1,12 @@
 ﻿using CatCore.Models.Shared;
+#if CATCORE2
 using CatCore.Models.Twitch.EventSub.Channel;
 using CatCore.Models.Twitch.EventSub.ChannelPoints;
 using CatCore.Models.Twitch.EventSub.Charity;
 using CatCore.Models.Twitch.EventSub.Goal;
 using CatCore.Models.Twitch.EventSub.HypeTrain;
 using CatCore.Models.Twitch.EventSub.Moderation;
+#endif
 using CatCore.Models.Twitch.IRC;
 using CatCore.Models.Twitch.PubSub.Responses;
 using CatCore.Models.Twitch.PubSub.Responses.ChannelPointsChannelV1;
@@ -29,6 +31,7 @@ namespace EnhancedStreamChat.Interfaces
         event Action<MultiplexedPlatformService, MultiplexedChannel> OnRoomStateUpdated;
         event Action<MultiplexedPlatformService, MultiplexedMessage> OnTextMessageReceived;
         event Action<ITwitchService, TwitchMessage> OnTwitchTextMessageReceived;
+#if CATCORE2
         event Action<string, HypeTrainEvent> OnHypeTrainBegin;
         event Action<string, HypeTrainEvent> OnHypeTrainEnd;
         event Action<string, GoalEvent> OnGoalBegin;
@@ -40,6 +43,7 @@ namespace EnhancedStreamChat.Interfaces
         event Action<string, UnbanEvent> OnUserUnbanned;
         event Action<string, AutomaticRewardRedemptionEvent> OnAutomaticRewardRedeemed;
         event Action<string, CustomPowerUpRedemptionEvent> OnCustomPowerUpRedeemed;
+#endif
 
         void RunService();
         void LaunchWebPortal(bool shouldLaunchPortal = true);

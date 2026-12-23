@@ -12,7 +12,7 @@ Beat Saber のメニューとプレイ中の両方に Twitch チャットを表�
 - ビッツ付きエモートはビット数を色付きで併記する
 - Twitch 共有チャットに対応。他チャンネルからのメッセージには送信元チャンネル名を表示し、送信元チャンネルのバッジで描画する
 - ビッツの Power-up「Gigantify an Emote」に対応。メッセージ内の最後のエモートを拡大して表示する
-- CatCore 2.0.0-alpha2 の EventSub イベントに対応。ハイプトレイン、ゴール、チャリティキャンペーン、シャウトアウト、モデレーション (BAN / 解除)、自動報酬やカスタム Power-up をシステムメッセージとして表示する
+- CatCore 2.0 の EventSub イベントに対応。ハイプトレイン、ゴール、チャリティキャンペーン、シャウトアウト、モデレーション (BAN / 解除)、自動報酬やカスタム Power-up をシステムメッセージとして表示する (EventSub イベントは CatCore 2.0 同梱版でのみ利用可能。BeatMods 登録版の CatCore 1.1.0 向けビルドでは EventSub イベントは表示されない)
 - 送信者ごとの名前色、`/me` 形式のアクションメッセージ、システムメッセージの色分けに対応
 - メッセージ削除、チャットクリア、フォロー、チャンネルポイントの引き換えをシステムメッセージとして表示
 - チャット欄の幅・高さ・フォントサイズ・配色・表示順をゲーム内の設定画面から変更できる。表示レイヤーも UI / HMD のみ / 手動から選択可能
@@ -23,15 +23,20 @@ Beat Saber のメニューとプレイ中の両方に Twitch チャットを表�
 | 項目 | 内容 |
 | --- | --- |
 | Beat Saber | 1.40.8 |
-| 依存 MOD | BSIPA 4.3.6 以上 / BeatSaberMarkupLanguage 1.12.5 以上 / BS Utils 1.14.2 以上 / CatCore 2.0.0-alpha2 以上 / SiraUtil 3.2.1 以上 / CameraUtils 1.0.7 以上 |
+| 依存 MOD | BSIPA 4.3.6 以上 / BeatSaberMarkupLanguage 1.12.5 以上 / BS Utils 1.14.2 以上 / CatCore 1.1.0 以上 (2.0.0-alpha2 以上も可) / SiraUtil 3.2.1 以上 / CameraUtils 1.0.7 以上 |
 
 ## インストール
 
 1. Beat Saber を 1.40.8 に合わせる (BSManager などのバージョン管理ツールを推奨)
-2. BSIPA と上記の依存 MOD をインストールする。CatCore 2.0.0-alpha2 は BeatMods に公開されていないため、[CatCore のリリース](https://github.com/denpadokei/CatCore/releases) から入手する
-3. [Releases](https://github.com/denpadokei/EnhancedStreamChat-v3/releases) から `EnhancedStreamChat-11.0.0-bs1.40.8.zip` をダウンロードし、`Plugins` フォルダをゲームフォルダへ上書きコピーする
+2. BSIPA と上記の依存 MOD をインストールする。CatCore は BeatMods 登録版の 1.1.0 を入れれば通常版を利用できる。CatCore 2.0 同梱版の zip には CatCore 2.0.0-alpha3 (`Libs/CatCore.dll` と `Plugins/CatCore.manifest`) が含まれるため、EventSub イベントを使う場合も CatCore 2.0 を別途入手する必要はない。CatCore 2.0 を単体で使う場合やローカルビルド (`CatCoreFlavor=2.0.0`) を行う場合のみ [CatCore のリリース](https://github.com/denpadokei/CatCore/releases) から入手する
+3. [Releases](https://github.com/denpadokei/EnhancedStreamChat-v3/releases) から使いたい方の zip をダウンロードし、展開した内容をゲームフォルダへ上書きコピーする
+   - 通常版 `EnhancedStreamChat-11.0.1-bs1.40.8.zip`: `Plugins` (と含まれていれば `UserData`) をコピーする
+   - CatCore 2.0 同梱版 `EnhancedStreamChat-11.0.1-bs1.40.8-CatCore2.zip`: `Plugins` と `UserData` に加えて `Libs` (`Libs/CatCore.dll`) もコピーする。`Libs` をコピーしないと同梱の CatCore 2.0 が入らず、CatCore 1.1.0 のまままたは不一致になる
 
-> CatCore 2.0 では廃止された legacy Twitch PubSub が EventSub に置き換わっているため、CatCore 1.x はこのバージョンでは読み込めません。CatCore **2.0.0-alpha2** 以降が必要です。
+リリースには次の 2 つの zip が含まれる。
+
+- `EnhancedStreamChat-11.0.1-bs1.40.8.zip` … `Plugins/EnhancedStreamChat.dll` と `UserData` を含む、BeatMods 登録版の CatCore 1.1.0 向け。通常はこちらを使う。EventSub イベント (ハイプトレイン・ゴール・チャリティ・シャウトアウト・モデレーション・自動報酬など) は含まれない
+- `EnhancedStreamChat-11.0.1-bs1.40.8-CatCore2.zip` … CatCore 2.0.0-alpha3 同梱版 (`Plugins/EnhancedStreamChat.dll`、`Plugins/CatCore.manifest`、`Libs/CatCore.dll`、`UserData` を含む)。CatCore 2.0 を使っているユーザー向けで、EventSub イベントを表示するにはこちらが必要
 
 ## 使い方
 
@@ -86,9 +91,15 @@ cd EnhancedStreamChat-v3
 dotnet build .\EnhancedStreamChat.csproj -c Release
 ```
 
-`BeatSaberDir` に Beat Saber のインストール先を設定すると、ゲームの参照アセンブリを解決できます。CatCore 2.0.0-alpha2 は [リリース](https://github.com/denpadokei/CatCore/releases) の zip から `Libs/CatCore.dll` を `BeatSaberDir\Libs\CatCore.dll` に配置してください。
+`BeatSaberDir` に Beat Saber のインストール先を設定すると、ゲームの参照アセンブリを解決できます。
 
-GitHub Actions の `build.yml` が PR と `master`/`main` への push でビルドし artifact をアップロードします。`build-and-release.yml` が push ごとにビルドし、`X.X.X` 形式のタグを push するとリリースを作成します。
+既定のビルドは BeatMods 登録版の CatCore 1.1.0 を参照する。CatCore 2.0.0-alpha3 を同梱する版は、CatCore 2.0 のファイル (`CatCore.dll` と `CatCore.manifest`) を `Libs/CatCore2` に配置し、`-p:CatCoreFlavor=2.0.0` と既定の出力を上書きしない別の出力先を指定してビルドする (この版でのみ EventSub イベントが有効になる)。
+
+```powershell
+dotnet build .\EnhancedStreamChat.csproj -c Release -p:CatCoreFlavor=2.0.0 -p:OutputPath="bin\Release\CatCore2\"
+```
+
+GitHub Actions の `build-and-release.yml` は PR、master への push、`[0-9]*` に一致するタグの push、手動実行 (`workflow_dispatch`) でビルドを実行し、`X.X.X` 形式のタグ (manifest の version と同じもの) を push したときだけリリースを作成する。
 
 ## クレジット
 
