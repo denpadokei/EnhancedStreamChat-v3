@@ -10,7 +10,7 @@ using System.Globalization;
 namespace EnhancedStreamChat.Chat
 {
     /// <summary>
-    /// Builds the system message text shown in chat for the EventSub events added in CatCore 2.0.0-alpha2.
+    /// Builds the system message text shown in chat for the EventSub events added in CatCore 2.0 (alpha2+).
     /// </summary>
     internal static class EventSubMessageFormatter
     {

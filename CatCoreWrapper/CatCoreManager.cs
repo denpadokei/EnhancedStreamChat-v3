@@ -480,7 +480,7 @@ namespace EnhancedStreamChat.CatCoreWrapper
                         continue;
                     }
                     var identifier = $"{badge.SetId}/{version.Id}";
-                    badges[identifier] = new TwitchBadge(idPrefix + identifier, badge.SetId, imageUrl);
+                    badges[identifier] = new TwitchBadge(idPrefix + identifier, identifier, imageUrl);
                 }
             }
             return badges;

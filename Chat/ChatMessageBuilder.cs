@@ -204,8 +204,9 @@ namespace EnhancedStreamChat.Chat
                         sharedChatLabel = $"<color={SharedChatLabelColor}>[{EscapeRichText(sourceChannelName) ?? "shared"}]</color> ";
                     }
                     var senderDisplayName = EscapeRichText(msg.Sender?.DisplayName) ?? string.Empty;
-                    var nameColorCode = msg.Sender?.Color;
-                    if (nameColorCode != null && nameColorCode.Length >= 7 && ColorUtility.TryParseHtmlString(nameColorCode.Substring(0, 7), out var nameColor)) {
+                    var nameColorCode = "#FFFFFFFF";
+                    var rawColorCode = msg.Sender?.Color;
+                    if (rawColorCode != null && rawColorCode.Length >= 7 && ColorUtility.TryParseHtmlString(rawColorCode.Substring(0, 7), out var nameColor)) {
                         if (nameColor == Color.white && !s_senderColor.TryGetValue(msg.Sender?.UserName, out nameColor)) {
                             nameColor = new Color((float)this._random.Next(0, 100000) / 100000, (float)this._random.Next(0, 100000) / 100000, (float)this._random.Next(0, 100000) / 100000);
                             _ = s_senderColor.TryAdd(msg.Sender?.UserName, nameColor);

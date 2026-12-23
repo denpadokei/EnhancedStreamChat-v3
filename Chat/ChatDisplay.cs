@@ -368,8 +368,10 @@ namespace EnhancedStreamChat.Chat
 
         private string BuildClearedMessage(EnhancedTextMeshProUGUI msg)
         {
-            var nameColorCode = msg.ChatMessage.Sender.Color;
-            if (ColorUtility.TryParseHtmlString(msg.ChatMessage.Sender.Color.Substring(0, 7), out var nameColor)) {
+            var sender = msg.ChatMessage?.Sender;
+            var rawColorCode = sender?.Color;
+            var nameColorCode = "#FFFFFF";
+            if (rawColorCode != null && rawColorCode.Length >= 7 && ColorUtility.TryParseHtmlString(rawColorCode.Substring(0, 7), out var nameColor)) {
                 Color.RGBToHSV(nameColor, out var h, out var s, out var v);
                 if (v < 0.85f) {
                     v = 0.85f;
@@ -378,7 +380,8 @@ namespace EnhancedStreamChat.Chat
                 nameColorCode = ColorUtility.ToHtmlStringRGB(nameColor);
                 nameColorCode = nameColorCode.Insert(0, "#");
             }
-            var sb = new StringBuilder($"<color={nameColorCode}>{msg.ChatMessage.Sender.DisplayName}</color>");
+            var displayName = (sender?.DisplayName ?? string.Empty).Replace("<", "<\u2060");
+            var sb = new StringBuilder($"<color={nameColorCode}>{displayName}</color>");
             var badgeEndIndex = msg.text.IndexOf("<color=");
             if (badgeEndIndex != -1) {
                 _ = sb.Insert(0, msg.text.Substring(0, badgeEndIndex));
@@ -572,28 +575,33 @@ namespace EnhancedStreamChat.Chat
             // Keep only the first copy so that the chat does not show duplicates.
             var key = $"{msg.SourceChannelId}:{msg.SourceMessageId}";
             var now = DateTime.UtcNow;
-            this.PruneSharedChatMessages(now);
-            if (!this._sharedChatMessages.TryAdd(key, now)) {
-                return true;
+            lock (this._sharedChatMessageLock) {
+                this.PruneSharedChatMessages(now);
+                if (!this._sharedChatMessages.TryAdd(key, now)) {
+                    return true;
+                }
+                this._sharedChatMessageQueue.Enqueue(new KeyValuePair<string, DateTime>(key, now));
+                this.PruneSharedChatMessages(now);
+                return false;
             }
-            this._sharedChatMessageQueue.Enqueue(new KeyValuePair<string, DateTime>(key, now));
-            this.PruneSharedChatMessages(now);
-            return false;
         }
 
         private void PruneSharedChatMessages(DateTime now)
         {
-            // Amortized O(1) per message: expire entries older than the window and keep the dictionary bounded.
-            while (this._sharedChatMessageQueue.TryPeek(out var oldest)) {
-                var expired = now - oldest.Value > s_sharedChatMessageLifetime;
-                if (!expired && this._sharedChatMessages.Count <= MaxSharedChatMessageEntries) {
-                    break;
-                }
-                if (!this._sharedChatMessageQueue.TryDequeue(out var entry)) {
-                    break;
-                }
-                if (this._sharedChatMessages.TryGetValue(entry.Key, out var timestamp) && timestamp == entry.Value) {
-                    _ = this._sharedChatMessages.TryRemove(entry.Key, out _);
+            // Caller must hold _sharedChatMessageLock (lock is reentrant) so pruning cannot race with a fresh enqueue.
+            lock (this._sharedChatMessageLock) {
+                // Amortized O(1) per message: expire entries older than the window and keep the dictionary bounded.
+                while (this._sharedChatMessageQueue.TryPeek(out var oldest)) {
+                    var expired = now - oldest.Value > s_sharedChatMessageLifetime;
+                    if (!expired && this._sharedChatMessages.Count <= MaxSharedChatMessageEntries) {
+                        break;
+                    }
+                    if (!this._sharedChatMessageQueue.TryDequeue(out var entry)) {
+                        break;
+                    }
+                    if (this._sharedChatMessages.TryGetValue(entry.Key, out var timestamp) && timestamp == entry.Value) {
+                        _ = this._sharedChatMessages.TryRemove(entry.Key, out _);
+                    }
                 }
             }
         }
@@ -603,6 +611,7 @@ namespace EnhancedStreamChat.Chat
         private readonly ConcurrentQueue<EnhancedTextMeshProUGUIWithBackground> _messages = new ConcurrentQueue<EnhancedTextMeshProUGUIWithBackground>();
         private const int MaxSharedChatMessageEntries = 512;
         private static readonly TimeSpan s_sharedChatMessageLifetime = TimeSpan.FromMinutes(1);
+        private readonly object _sharedChatMessageLock = new object();
         private readonly ConcurrentDictionary<string, DateTime> _sharedChatMessages = new ConcurrentDictionary<string, DateTime>();
         private readonly ConcurrentQueue<KeyValuePair<string, DateTime>> _sharedChatMessageQueue = new ConcurrentQueue<KeyValuePair<string, DateTime>>();
         private PluginConfig _chatConfig;

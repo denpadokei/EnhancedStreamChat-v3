@@ -27,8 +27,11 @@ permissions:
   contents: read
 
 env:
-  # CatCore 2.0 flavor で同梱する CatCore のリリースタグ (denpadokei/CatCore)
+  # CatCore 2.0 flavor で同梱する CatCore のリリースタグ・アセット・SHA-256 (denpadokei/CatCore)。
+  # バージョンを上げるときは CATCORE2_VERSION / CATCORE2_ASSET / CATCORE2_SHA256 を必ず一緒に更新する。
   CATCORE2_VERSION: 2.0.0-alpha3
+  CATCORE2_ASSET: CatCore-2.0.0-alpha3-ad120ca.zip
+  CATCORE2_SHA256: 637D7731F865B3466A7FC4959FCFD96E2EB4A0AA61BB8D3B92C616AE8EAC12CF
 
 jobs:
   build:
@@ -140,29 +143,54 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $version = $env:CATCORE2_VERSION
+          $assetName = $env:CATCORE2_ASSET
+          $expectedSha256 = $env:CATCORE2_SHA256
+          if ([string]::IsNullOrWhiteSpace($version) -or [string]::IsNullOrWhiteSpace($assetName) -or [string]::IsNullOrWhiteSpace($expectedSha256)) {
+            throw 'CATCORE2_VERSION, CATCORE2_ASSET and CATCORE2_SHA256 must all be set.'
+          }
           $download = Join-Path $env:RUNNER_TEMP "catcore2-download-$version"
           $extract = Join-Path $env:RUNNER_TEMP "catcore2-extract-$version"
           if (Test-Path -LiteralPath $download) { Remove-Item -LiteralPath $download -Recurse -Force }
           if (Test-Path -LiteralPath $extract) { Remove-Item -LiteralPath $extract -Recurse -Force }
           New-Item -ItemType Directory -Force -Path $download | Out-Null
+          New-Item -ItemType Directory -Force -Path $extract | Out-Null
 
-          gh release download $version --repo denpadokei/CatCore --pattern "CatCore-$version-*.zip" --dir $download
-          if ($LASTEXITCODE -ne 0) { throw "Failed to download CatCore $version release asset from denpadokei/CatCore." }
+          gh release download $version --repo denpadokei/CatCore --pattern $assetName --dir $download
+          if ($LASTEXITCODE -ne 0) { throw "Failed to download CatCore $version release asset '$assetName' from denpadokei/CatCore." }
 
-          $archive = @(Get-ChildItem -LiteralPath $download -File -Filter "CatCore-$version-*.zip")
-          if ($archive.Count -eq 0) { throw "CatCore $version zip asset not found." }
-          foreach ($item in $archive) {
-            Expand-Archive -LiteralPath $item.FullName -DestinationPath $extract -Force
+          $archives = @(Get-ChildItem -LiteralPath $download -File -Filter '*.zip')
+          if ($archives.Count -ne 1) { throw "Expected exactly one CatCore archive in $download but found $($archives.Count)." }
+          $archive = $archives[0]
+          if ($archive.Name -ne $assetName) { throw "Unexpected CatCore asset '$($archive.Name)'; expected '$assetName'." }
+
+          $actualSha256 = (Get-FileHash -LiteralPath $archive.FullName -Algorithm SHA256).Hash
+          if (-not [string]::Equals($actualSha256, $expectedSha256, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "CatCore asset '$assetName' SHA-256 mismatch: expected $expectedSha256 but got $actualSha256."
           }
 
-          $dll = Get-ChildItem -LiteralPath $extract -Recurse -File -Filter 'CatCore.dll' |
-            Where-Object { $_.Directory.Name -eq 'Libs' } |
-            Select-Object -First 1
-          $manifest = Get-ChildItem -LiteralPath $extract -Recurse -File -Filter 'CatCore.manifest' |
-            Where-Object { $_.Directory.Name -eq 'Plugins' } |
-            Select-Object -First 1
-          if (-not $dll) { throw "Libs\CatCore.dll not found in CatCore $version zip." }
-          if (-not $manifest) { throw "Plugins\CatCore.manifest not found in CatCore $version zip." }
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $extract -Force
+
+          $dlls = @(Get-ChildItem -LiteralPath $extract -Recurse -File -Filter 'CatCore.dll' |
+            Where-Object { $_.Directory.Name -eq 'Libs' })
+          $manifests = @(Get-ChildItem -LiteralPath $extract -Recurse -File -Filter 'CatCore.manifest' |
+            Where-Object { $_.Directory.Name -eq 'Plugins' })
+          if ($dlls.Count -ne 1) { throw "Expected exactly one Libs\CatCore.dll in CatCore $version zip but found $($dlls.Count)." }
+          if ($manifests.Count -ne 1) { throw "Expected exactly one Plugins\CatCore.manifest in CatCore $version zip but found $($manifests.Count)." }
+          $dll = $dlls[0]
+          $manifest = $manifests[0]
+
+          $assemblyVersion = [System.Reflection.AssemblyName]::GetAssemblyName($dll.FullName).Version
+          if ($assemblyVersion -ne [System.Version]'2.0.0.0') {
+            throw "Libs\CatCore.dll assembly version mismatch: expected 2.0.0.0 but got $assemblyVersion."
+          }
+
+          $catcoreManifest = Get-Content -LiteralPath $manifest.FullName -Raw | ConvertFrom-Json
+          if ($catcoreManifest.id -ne 'CatCore') {
+            throw "Plugins\CatCore.manifest id mismatch: expected 'CatCore' but got '$($catcoreManifest.id)'."
+          }
+          if ($catcoreManifest.version -ne $version) {
+            throw "Plugins\CatCore.manifest version mismatch: expected '$version' but got '$($catcoreManifest.version)'."
+          }
 
           $dest = '${{ github.workspace }}\Libs\CatCore2'
           New-Item -ItemType Directory -Force -Path $dest | Out-Null
