@@ -7,10 +7,14 @@
     <NoWarn>1591</NoWarn>
     <AssemblyName>EnhancedStreamChat</AssemblyName>
     <RootNamespace>EnhancedStreamChat</RootNamespace>
-    <Version>10.1.0</Version>
+    <Version>11.0.1</Version>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <DebugType>embedded</DebugType>
     <AssemblySearchPath>$(ReferencePath)</AssemblySearchPath>
+    <!-- Libs\CatCore2 holds local-only CatCore 2.0 files; keep them out of default None/Content globs
+         so ResolveAssemblyReference does not pick Libs\CatCore2\CatCore.dll as CandidateAssemblyFiles
+         for the default (BeatMods CatCore 1.1.0) flavor. The 2.0 flavor references it via HintPath. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Libs\CatCore2\**</DefaultItemExcludes>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
     <DebugType>full</DebugType>
@@ -56,7 +60,8 @@
       <SpecificVersion>False</SpecificVersion>
     </Reference>
     <Reference Include="CatCore">
-      <HintPath>$(BeatSaberDir)\Libs\CatCore.dll</HintPath>
+      <HintPath Condition="'$(CatCoreFlavor)' != '2.0.0'">$(BeatSaberDir)\Libs\CatCore.dll</HintPath>
+      <HintPath Condition="'$(CatCoreFlavor)' == '2.0.0'">$(MSBuildProjectDirectory)\Libs\CatCore2\CatCore.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="Hive.Versioning">
@@ -159,4 +164,19 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
   </ItemGroup>
+  <!-- CatCore flavor: BeatMods (default, CatCore 1.1.0) or 2.0.0 (Libs\CatCore2\CatCore.dll).
+       dotnet build -p:CatCoreFlavor=2.0.0 -p:OutputPath=bin\Debug\CatCore2\ writes the same-named DLL to a separate folder -->
+  <PropertyGroup>
+    <CatCoreFlavor Condition="'$(CatCoreFlavor)' == ''">BeatMods</CatCoreFlavor>
+    <DefineConstants Condition="'$(CatCoreFlavor)' == '2.0.0'">$(DefineConstants);CATCORE2</DefineConstants>
+  </PropertyGroup>
+  <!-- CatCore 2.0 flavor: bundle CatCore into the release artifact/zip (not on BeatMods). -->
+  <Target Name="AddCatCoreToOutput" AfterTargets="BSMT_SetOutputs" BeforeTargets="CopyToArtifactDestination" Condition="'$(CatCoreFlavor)' == '2.0.0'">
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)\Libs\CatCore2\CatCore.dll')" Text="CatCoreFlavor=2.0.0 requires $(MSBuildProjectDirectory)\Libs\CatCore2\CatCore.dll. Place the local-only CatCore 2.0 files under Libs\CatCore2." />
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)\Libs\CatCore2\CatCore.manifest')" Text="CatCoreFlavor=2.0.0 requires $(MSBuildProjectDirectory)\Libs\CatCore2\CatCore.manifest. Place the local-only CatCore 2.0 files under Libs\CatCore2." />
+    <ItemGroup>
+      <OutputCopy Include="$(MSBuildProjectDirectory)\Libs\CatCore2\CatCore.dll" OutputPath="Libs\CatCore.dll" />
+      <OutputCopy Include="$(MSBuildProjectDirectory)\Libs\CatCore2\CatCore.manifest" OutputPath="Plugins\CatCore.manifest" />
+    </ItemGroup>
+  </Target>
 </Project>

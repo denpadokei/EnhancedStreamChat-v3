@@ -5,7 +5,7 @@ name: Build and Release
 #   2. X.X.X (manifest の version) のタグを手動作成して push
 #      (例: git tag 1.2.3 && git push origin 1.2.3)
 #   3. タグ push がビルドを実行し、<ModName>-<version>-bs<GameVersion> という
-#      リリース名で成果物を添付する
+#      リリース名で BeatMods 版 (CatCore 1.1.0) と CatCore 2.0 flavor の 2 つの zip を添付する
 on:
   # 手動実行と PR はビルド検証のみ (リリースしない)
   workflow_dispatch:
@@ -26,12 +26,20 @@ on:
 permissions:
   contents: read
 
+env:
+  # CatCore 2.0 flavor で同梱する CatCore のリリースタグ・アセット・SHA-256 (denpadokei/CatCore)。
+  # バージョンを上げるときは CATCORE2_VERSION / CATCORE2_ASSET / CATCORE2_SHA256 を必ず一緒に更新する。
+  CATCORE2_VERSION: 2.0.0-alpha3
+  CATCORE2_ASSET: CatCore-2.0.0-alpha3-ad120ca.zip
+  CATCORE2_SHA256: 637D7731F865B3466A7FC4959FCFD96E2EB4A0AA61BB8D3B92C616AE8EAC12CF
+
 jobs:
   build:
     name: Build
     runs-on: windows-latest
     outputs:
       zip-name: ${{ steps.package.outputs.zip-name }}
+      zip-name-catcore2: ${{ steps.package_catcore2.outputs.zip-name-catcore2 }}
       version: ${{ steps.manifest.outputs.version }}
       game-version: ${{ steps.manifest.outputs.game-version }}
       tag: ${{ steps.manifest.outputs.tag }}
@@ -81,7 +89,7 @@ jobs:
           additional-dependencies: |
             {
               "BSIPA": "^4.3.6",
-              "SiraUtil": "^3.2.0",
+              "SiraUtil": "^3.2.1",
               "BeatSaberMarkupLanguage": "^1.12.5",
               "BS Utils": "^1.14.2",
               "CatCore": "^1.1.0",
@@ -126,6 +134,115 @@ jobs:
           path: ${{ steps.package.outputs.zip-path }}
           if-no-files-found: error
 
+      # CatCore 2.0 flavor (denpadokei/CatCore の CATCORE2_VERSION) は BeatMods 未登録のため、
+      # リリース成果物に Libs/CatCore.dll と Plugins/CatCore.manifest を同梱して別 zip にする。
+      - name: Prepare CatCore 2.0 flavor
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:CATCORE2_VERSION
+          $assetName = $env:CATCORE2_ASSET
+          $expectedSha256 = $env:CATCORE2_SHA256
+          if ([string]::IsNullOrWhiteSpace($version) -or [string]::IsNullOrWhiteSpace($assetName) -or [string]::IsNullOrWhiteSpace($expectedSha256)) {
+            throw 'CATCORE2_VERSION, CATCORE2_ASSET and CATCORE2_SHA256 must all be set.'
+          }
+          $download = Join-Path $env:RUNNER_TEMP "catcore2-download-$version"
+          $extract = Join-Path $env:RUNNER_TEMP "catcore2-extract-$version"
+          if (Test-Path -LiteralPath $download) { Remove-Item -LiteralPath $download -Recurse -Force }
+          if (Test-Path -LiteralPath $extract) { Remove-Item -LiteralPath $extract -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $download | Out-Null
+          New-Item -ItemType Directory -Force -Path $extract | Out-Null
+
+          gh release download $version --repo denpadokei/CatCore --pattern $assetName --dir $download
+          if ($LASTEXITCODE -ne 0) { throw "Failed to download CatCore $version release asset '$assetName' from denpadokei/CatCore." }
+
+          $archives = @(Get-ChildItem -LiteralPath $download -File -Filter '*.zip')
+          if ($archives.Count -ne 1) { throw "Expected exactly one CatCore archive in $download but found $($archives.Count)." }
+          $archive = $archives[0]
+          if ($archive.Name -ne $assetName) { throw "Unexpected CatCore asset '$($archive.Name)'; expected '$assetName'." }
+
+          $actualSha256 = (Get-FileHash -LiteralPath $archive.FullName -Algorithm SHA256).Hash
+          if (-not [string]::Equals($actualSha256, $expectedSha256, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "CatCore asset '$assetName' SHA-256 mismatch: expected $expectedSha256 but got $actualSha256."
+          }
+
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $extract -Force
+
+          $dlls = @(Get-ChildItem -LiteralPath $extract -Recurse -File -Filter 'CatCore.dll' |
+            Where-Object { $_.Directory.Name -eq 'Libs' })
+          $manifests = @(Get-ChildItem -LiteralPath $extract -Recurse -File -Filter 'CatCore.manifest' |
+            Where-Object { $_.Directory.Name -eq 'Plugins' })
+          if ($dlls.Count -ne 1) { throw "Expected exactly one Libs\CatCore.dll in CatCore $version zip but found $($dlls.Count)." }
+          if ($manifests.Count -ne 1) { throw "Expected exactly one Plugins\CatCore.manifest in CatCore $version zip but found $($manifests.Count)." }
+          $dll = $dlls[0]
+          $manifest = $manifests[0]
+
+          $assemblyVersion = [System.Reflection.AssemblyName]::GetAssemblyName($dll.FullName).Version
+          if ($assemblyVersion -ne [System.Version]'2.0.0.0') {
+            throw "Libs\CatCore.dll assembly version mismatch: expected 2.0.0.0 but got $assemblyVersion."
+          }
+
+          $catcoreManifest = Get-Content -LiteralPath $manifest.FullName -Raw | ConvertFrom-Json
+          if ($catcoreManifest.id -ne 'CatCore') {
+            throw "Plugins\CatCore.manifest id mismatch: expected 'CatCore' but got '$($catcoreManifest.id)'."
+          }
+          if ($catcoreManifest.version -ne $version) {
+            throw "Plugins\CatCore.manifest version mismatch: expected '$version' but got '$($catcoreManifest.version)'."
+          }
+
+          $dest = '${{ github.workspace }}\Libs\CatCore2'
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Copy-Item -LiteralPath $dll.FullName -Destination (Join-Path $dest 'CatCore.dll') -Force
+          Copy-Item -LiteralPath $manifest.FullName -Destination (Join-Path $dest 'CatCore.manifest') -Force
+          Write-Host "Prepared CatCore $version under $dest"
+
+      - name: Build Release (CatCore 2.0 flavor)
+        shell: pwsh
+        run: |
+          # CatCore 2.0 flavor は同じ DLL 名のまま bin\Release\CatCore2 へ出力する。
+          dotnet build "${{ github.workspace }}\EnhancedStreamChat.csproj" -c Release `
+            -p:CatCoreFlavor=2.0.0 `
+            -p:OutputPath="bin\Release\CatCore2\" `
+            -p:BeatSaberDir="$env:BeatSaberDir" `
+            -p:GameDirectory="$env:BeatSaberDir" `
+            -p:LocalRefsDir="$env:BeatSaberDir" `
+            -p:DisableCopyToPlugins=true
+
+      - name: Package release zip (CatCore 2.0 flavor)
+        id: package_catcore2
+        shell: pwsh
+        run: |
+          # CI (GITHUB_ACTIONS) では BSMT が ZipRelease を無効化するため、
+          # CatCore 2.0 flavor の Artifact ディレクトリを自分で zip にする。
+          $manifest = Get-Content 'manifest.json' -Raw | ConvertFrom-Json
+          $artifact = Get-ChildItem '${{ github.workspace }}\bin\Release\CatCore2' -Recurse -Directory -Filter Artifact -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+          if (-not $artifact) { throw 'BeatSaberModdingTools did not produce an Artifact directory under bin\Release\CatCore2.' }
+
+          $catcoreDll = Join-Path $artifact.FullName 'Libs\CatCore.dll'
+          $catcoreManifest = Join-Path $artifact.FullName 'Plugins\CatCore.manifest'
+          if (-not (Test-Path -LiteralPath $catcoreDll)) { throw "CatCore 2.0 artifact is missing Libs\CatCore.dll: $catcoreDll" }
+          if (-not (Test-Path -LiteralPath $catcoreManifest)) { throw "CatCore 2.0 artifact is missing Plugins\CatCore.manifest: $catcoreManifest" }
+
+          $name = '{0}-{1}-bs{2}-CatCore2' -f $manifest.id, $manifest.version, $manifest.gameVersion
+          $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
+          Compress-Archive -Path (Join-Path $artifact.FullName '*') -DestinationPath $zip -Force
+
+          "zip-path-catcore2=$zip" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "zip-name-catcore2=$name" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Package (CatCore 2.0): $zip"
+          Get-ChildItem $artifact.FullName -Recurse -File | ForEach-Object { Write-Host "  " $_.FullName.Substring($artifact.FullName.Length + 1) }
+
+      - name: Upload build artifact (CatCore 2.0 flavor)
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.package_catcore2.outputs.zip-name-catcore2 }}
+          path: ${{ steps.package_catcore2.outputs.zip-path-catcore2 }}
+          if-no-files-found: error
+
   release:
     name: Release
     runs-on: ubuntu-latest
@@ -141,6 +258,12 @@ jobs:
           name: ${{ needs.build.outputs.zip-name }}
           path: release
 
+      - name: Download release zip (CatCore 2.0 flavor)
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.build.outputs.zip-name-catcore2 }}
+          path: release
+
       - name: Attach artifact and set release name
         shell: bash
         run: |
@@ -149,10 +272,14 @@ jobs:
           release_name='${{ needs.build.outputs.release-name }}'
           sha='${{ needs.build.outputs.commit }}'
           zip="release/${{ needs.build.outputs.zip-name }}.zip"
+          zip2="release/${{ needs.build.outputs.zip-name-catcore2 }}.zip"
           notes="${release_name} ($(printf '%s' "$sha" | cut -c1-7))."
 
           if [ ! -f "$zip" ]; then
             echo "::error::release asset '$zip' not found"; exit 1
+          fi
+          if [ ! -f "$zip2" ]; then
+            echo "::error::release asset '$zip2' not found"; exit 1
           fi
 
           version='${{ needs.build.outputs.version }}'
@@ -174,12 +301,12 @@ jobs:
             exit 0
           fi
 
-          # 既にリリースがあれば名前を <ModName>-<version>-bs<GameVersion> に揃えて成果物を差し替える。
+          # 既にリリースがあれば名前を <ModName>-<version>-bs<GameVersion> に揃えて 2 つの成果物を差し替える。
           if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
             gh release edit "$tag" --repo "$repo" --title "$release_name" "${pre[@]}"
           else
             gh release create "$tag" --repo "$repo" --title "$release_name" --notes "$notes" --verify-tag "${pre[@]}"
           fi
-          gh release upload "$tag" "$zip" --repo "$repo" --clobber
+          gh release upload "$tag" "$zip" "$zip2" --repo "$repo" --clobber
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

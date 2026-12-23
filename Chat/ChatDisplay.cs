@@ -2,6 +2,14 @@
 using BeatSaberMarkupLanguage.FloatingScreen;
 using BeatSaberMarkupLanguage.ViewControllers;
 using CameraUtils.Core;
+#if CATCORE2
+using CatCore.Models.Twitch.EventSub.Channel;
+using CatCore.Models.Twitch.EventSub.ChannelPoints;
+using CatCore.Models.Twitch.EventSub.Charity;
+using CatCore.Models.Twitch.EventSub.Goal;
+using CatCore.Models.Twitch.EventSub.HypeTrain;
+using CatCore.Models.Twitch.EventSub.Moderation;
+#endif
 using EnhancedStreamChat.Configuration;
 using EnhancedStreamChat.Graphics;
 using EnhancedStreamChat.Interfaces;
@@ -73,6 +81,19 @@ namespace EnhancedStreamChat.Chat
             this._catCoreManager.OnChatCleared += this.OnCatCoreManager_OnChatCleared;
             this._catCoreManager.OnFollow += this.OnCatCoreManager_OnFollow;
             this._catCoreManager.OnRewardRedeemed += this.OnCatCoreManager_OnRewardRedeemed;
+#if CATCORE2
+            this._catCoreManager.OnHypeTrainBegin += this.OnCatCoreManager_OnHypeTrainBegin;
+            this._catCoreManager.OnHypeTrainEnd += this.OnCatCoreManager_OnHypeTrainEnd;
+            this._catCoreManager.OnGoalBegin += this.OnCatCoreManager_OnGoalBegin;
+            this._catCoreManager.OnGoalEnd += this.OnCatCoreManager_OnGoalEnd;
+            this._catCoreManager.OnCharityCampaignStarted += this.OnCatCoreManager_OnCharityCampaignStarted;
+            this._catCoreManager.OnCharityCampaignStopped += this.OnCatCoreManager_OnCharityCampaignStopped;
+            this._catCoreManager.OnShoutoutReceived += this.OnCatCoreManager_OnShoutoutReceived;
+            this._catCoreManager.OnUserBanned += this.OnCatCoreManager_OnUserBanned;
+            this._catCoreManager.OnUserUnbanned += this.OnCatCoreManager_OnUserUnbanned;
+            this._catCoreManager.OnAutomaticRewardRedeemed += this.OnCatCoreManager_OnAutomaticRewardRedeemed;
+            this._catCoreManager.OnCustomPowerUpRedeemed += this.OnCatCoreManager_OnCustomPowerUpRedeemed;
+#endif
         }
 
         public void OnMessageCleared(string messageId)
@@ -82,7 +103,7 @@ namespace EnhancedStreamChat.Chat
             }
             _ = MainThreadInvoker.Invoke(() =>
             {
-                foreach (var msg in this._messages.Where(x => x.Text.ChatMessage?.Id == messageId)) {
+                foreach (var msg in this._messages.Where(x => x.Text.ChatMessage?.Id == messageId || x.Text.ChatMessage?.SourceMessageId == messageId)) {
                     this.ClearMessage(msg);
                 }
             });
@@ -347,8 +368,10 @@ namespace EnhancedStreamChat.Chat
 
         private string BuildClearedMessage(EnhancedTextMeshProUGUI msg)
         {
-            var nameColorCode = msg.ChatMessage.Sender.Color;
-            if (ColorUtility.TryParseHtmlString(msg.ChatMessage.Sender.Color.Substring(0, 7), out var nameColor)) {
+            var sender = msg.ChatMessage?.Sender;
+            var rawColorCode = sender?.Color;
+            var nameColorCode = "#FFFFFF";
+            if (rawColorCode != null && rawColorCode.Length >= 7 && ColorUtility.TryParseHtmlString(rawColorCode.Substring(0, 7), out var nameColor)) {
                 Color.RGBToHSV(nameColor, out var h, out var s, out var v);
                 if (v < 0.85f) {
                     v = 0.85f;
@@ -357,7 +380,8 @@ namespace EnhancedStreamChat.Chat
                 nameColorCode = ColorUtility.ToHtmlStringRGB(nameColor);
                 nameColorCode = nameColorCode.Insert(0, "#");
             }
-            var sb = new StringBuilder($"<color={nameColorCode}>{msg.ChatMessage.Sender.DisplayName}</color>");
+            var displayName = (sender?.DisplayName ?? string.Empty).Replace("<", "<\u2060");
+            var sb = new StringBuilder($"<color={nameColorCode}>{displayName}</color>");
             var badgeEndIndex = msg.text.IndexOf("<color=");
             if (badgeEndIndex != -1) {
                 _ = sb.Insert(0, msg.text.Substring(0, badgeEndIndex));
@@ -425,7 +449,11 @@ namespace EnhancedStreamChat.Chat
 
         private void CatCoreManager_OnTwitchTextMessageReceived(CatCore.Services.Twitch.Interfaces.ITwitchService arg1, CatCore.Models.Twitch.IRC.TwitchMessage arg2)
         {
-            _ = this.OnTextMessageReceived(new ESCChatMessage(arg2), DateTime.Now);
+            var msg = new ESCChatMessage(arg2);
+            if (this.IsDuplicateSharedChatMessage(msg)) {
+                return;
+            }
+            _ = this.OnTextMessageReceived(msg, DateTime.Now);
         }
 
         private void OnCatCoreManager_OnMessageDeleted(CatCore.Services.Multiplexer.MultiplexedPlatformService arg1, CatCore.Services.Multiplexer.MultiplexedChannel arg2, string arg3)
@@ -457,10 +485,135 @@ namespace EnhancedStreamChat.Chat
             };
             _ = this.OnTextMessageReceived(mes, DateTime.Now);
         }
+
+#if CATCORE2
+        private void OnCatCoreManager_OnHypeTrainBegin(string channelId, HypeTrainEvent data)
+        {
+            this.HandleEventSubEvent("HypeTrainBegin", channelId, () => EventSubMessageFormatter.FormatHypeTrainBegin(data));
+        }
+
+        private void OnCatCoreManager_OnHypeTrainEnd(string channelId, HypeTrainEvent data)
+        {
+            this.HandleEventSubEvent("HypeTrainEnd", channelId, () => EventSubMessageFormatter.FormatHypeTrainEnd(data));
+        }
+
+        private void OnCatCoreManager_OnGoalBegin(string channelId, GoalEvent data)
+        {
+            this.HandleEventSubEvent("GoalBegin", channelId, () => EventSubMessageFormatter.FormatGoalBegin(data));
+        }
+
+        private void OnCatCoreManager_OnGoalEnd(string channelId, GoalEvent data)
+        {
+            this.HandleEventSubEvent("GoalEnd", channelId, () => EventSubMessageFormatter.FormatGoalEnd(data));
+        }
+
+        private void OnCatCoreManager_OnCharityCampaignStarted(string channelId, CharityCampaignEvent data)
+        {
+            this.HandleEventSubEvent("CharityCampaignStarted", channelId, () => EventSubMessageFormatter.FormatCharityCampaignStarted(data));
+        }
+
+        private void OnCatCoreManager_OnCharityCampaignStopped(string channelId, CharityCampaignEvent data)
+        {
+            this.HandleEventSubEvent("CharityCampaignStopped", channelId, () => EventSubMessageFormatter.FormatCharityCampaignStopped(data));
+        }
+
+        private void OnCatCoreManager_OnShoutoutReceived(string channelId, ShoutoutReceivedEvent data)
+        {
+            this.HandleEventSubEvent("ShoutoutReceived", channelId, () => EventSubMessageFormatter.FormatShoutoutReceived(data));
+        }
+
+        private void OnCatCoreManager_OnUserBanned(string channelId, BanEvent data)
+        {
+            this.HandleEventSubEvent("UserBanned", channelId, () => EventSubMessageFormatter.FormatUserBanned(data));
+        }
+
+        private void OnCatCoreManager_OnUserUnbanned(string channelId, UnbanEvent data)
+        {
+            this.HandleEventSubEvent("UserUnbanned", channelId, () => EventSubMessageFormatter.FormatUserUnbanned(data));
+        }
+
+        private void OnCatCoreManager_OnAutomaticRewardRedeemed(string channelId, AutomaticRewardRedemptionEvent data)
+        {
+            this.HandleEventSubEvent("AutomaticRewardRedeemed", channelId, () => EventSubMessageFormatter.FormatAutomaticRewardRedeemed(data));
+        }
+
+        private void OnCatCoreManager_OnCustomPowerUpRedeemed(string channelId, CustomPowerUpRedemptionEvent data)
+        {
+            this.HandleEventSubEvent("CustomPowerUpRedeemed", channelId, () => EventSubMessageFormatter.FormatCustomPowerUpRedeemed(data));
+        }
+
+        private void HandleEventSubEvent(string eventName, string channelId, Func<string> formatMessage)
+        {
+            try {
+                this.ShowEventSubMessage(formatMessage());
+            }
+            catch (Exception e) {
+                Logger.Error($"Failed to display EventSub event {eventName} for channel {channelId}. {e}");
+            }
+        }
+
+        private void ShowEventSubMessage(string message)
+        {
+            if (string.IsNullOrEmpty(message)) {
+                return;
+            }
+            var mes = new ESCChatMessage(Guid.NewGuid().ToString(), message)
+            {
+                IsSystemMessage = true,
+                IsHighlighted = true,
+            };
+            _ = this.OnTextMessageReceived(mes, DateTime.Now);
+        }
+#endif
+
+        private bool IsDuplicateSharedChatMessage(IESCChatMessage msg)
+        {
+            if (!msg.IsSharedChatActive || string.IsNullOrEmpty(msg.SourceMessageId)) {
+                return false;
+            }
+            // A Shared Chat message is delivered once for every joined channel in the session.
+            // Keep only the first copy so that the chat does not show duplicates.
+            var key = $"{msg.SourceChannelId}:{msg.SourceMessageId}";
+            var now = DateTime.UtcNow;
+            lock (this._sharedChatMessageLock) {
+                this.PruneSharedChatMessages(now);
+                if (!this._sharedChatMessages.TryAdd(key, now)) {
+                    return true;
+                }
+                this._sharedChatMessageQueue.Enqueue(new KeyValuePair<string, DateTime>(key, now));
+                this.PruneSharedChatMessages(now);
+                return false;
+            }
+        }
+
+        private void PruneSharedChatMessages(DateTime now)
+        {
+            // Caller must hold _sharedChatMessageLock (lock is reentrant) so pruning cannot race with a fresh enqueue.
+            lock (this._sharedChatMessageLock) {
+                // Amortized O(1) per message: expire entries older than the window and keep the dictionary bounded.
+                while (this._sharedChatMessageQueue.TryPeek(out var oldest)) {
+                    var expired = now - oldest.Value > s_sharedChatMessageLifetime;
+                    if (!expired && this._sharedChatMessages.Count <= MaxSharedChatMessageEntries) {
+                        break;
+                    }
+                    if (!this._sharedChatMessageQueue.TryDequeue(out var entry)) {
+                        break;
+                    }
+                    if (this._sharedChatMessages.TryGetValue(entry.Key, out var timestamp) && timestamp == entry.Value) {
+                        _ = this._sharedChatMessages.TryRemove(entry.Key, out _);
+                    }
+                }
+            }
+        }
         #endregion
         //ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*ﾟ+｡｡+ﾟ*｡+ﾟ ﾟ+｡*
         #region // メンバ変数
         private readonly ConcurrentQueue<EnhancedTextMeshProUGUIWithBackground> _messages = new ConcurrentQueue<EnhancedTextMeshProUGUIWithBackground>();
+        private const int MaxSharedChatMessageEntries = 512;
+        private static readonly TimeSpan s_sharedChatMessageLifetime = TimeSpan.FromMinutes(1);
+        private readonly object _sharedChatMessageLock = new object();
+        private readonly ConcurrentDictionary<string, DateTime> _sharedChatMessages = new ConcurrentDictionary<string, DateTime>();
+        private readonly ConcurrentQueue<KeyValuePair<string, DateTime>> _sharedChatMessageQueue = new ConcurrentQueue<KeyValuePair<string, DateTime>>();
         private PluginConfig _chatConfig;
         private bool _isInGame;
         // TODO: eventually figure out a way to make this more modular incase we want to create multiple instances of ChatDisplay
@@ -509,7 +662,27 @@ namespace EnhancedStreamChat.Chat
                         this._catCoreManager.OnChatCleared -= this.OnCatCoreManager_OnChatCleared;
                         this._catCoreManager.OnFollow -= this.OnCatCoreManager_OnFollow;
                         this._catCoreManager.OnRewardRedeemed -= this.OnCatCoreManager_OnRewardRedeemed;
-                        this.StopAllCoroutines();
+#if CATCORE2
+                        this._catCoreManager.OnHypeTrainBegin -= this.OnCatCoreManager_OnHypeTrainBegin;
+                        this._catCoreManager.OnHypeTrainEnd -= this.OnCatCoreManager_OnHypeTrainEnd;
+                        this._catCoreManager.OnGoalBegin -= this.OnCatCoreManager_OnGoalBegin;
+                        this._catCoreManager.OnGoalEnd -= this.OnCatCoreManager_OnGoalEnd;
+                        this._catCoreManager.OnCharityCampaignStarted -= this.OnCatCoreManager_OnCharityCampaignStarted;
+                        this._catCoreManager.OnCharityCampaignStopped -= this.OnCatCoreManager_OnCharityCampaignStopped;
+                        this._catCoreManager.OnShoutoutReceived -= this.OnCatCoreManager_OnShoutoutReceived;
+                        this._catCoreManager.OnUserBanned -= this.OnCatCoreManager_OnUserBanned;
+                        this._catCoreManager.OnUserUnbanned -= this.OnCatCoreManager_OnUserUnbanned;
+                        this._catCoreManager.OnAutomaticRewardRedeemed -= this.OnCatCoreManager_OnAutomaticRewardRedeemed;
+                        this._catCoreManager.OnCustomPowerUpRedeemed -= this.OnCatCoreManager_OnCustomPowerUpRedeemed;
+#endif
+                        try {
+                            if (this != null) {
+                                this.StopAllCoroutines();
+                            }
+                        }
+                        catch (Exception e) {
+                            Logger.Warn($"Failed to stop ChatDisplay coroutines during dispose: {e.Message}");
+                        }
                         while (this._messages.TryDequeue(out var msg)) {
                             if (msg) {
                                 msg.RemoveReciver(this);
