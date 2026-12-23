@@ -10,6 +10,9 @@ Beat Saber のメニューとプレイ中の両方に Twitch チャットを表�
 - 全 Unicode 対応。日本語を含むフォントを UserData のフォントアセットから読み込み、チャット受信時のスパイクを抑える
 - エモート / 絵文字 / バッジをインライン画像として描画する。アニメーション GIF に対応し、取得した画像はキャッシュされる
 - ビッツ付きエモートはビット数を色付きで併記する
+- Twitch 共有チャットに対応。他チャンネルからのメッセージには送信元チャンネル名を表示し、送信元チャンネルのバッジで描画する
+- ビッツの Power-up「Gigantify an Emote」に対応。メッセージ内の最後のエモートを拡大して表示する
+- CatCore 2.0 の EventSub イベントに対応。ハイプトレイン、ゴール、チャリティキャンペーン、シャウトアウト、モデレーション (BAN / 解除)、自動報酬やカスタム Power-up をシステムメッセージとして表示する (EventSub イベントは CatCore 2.0 同梱版でのみ利用可能。BeatMods 登録版の CatCore 1.1.0 向けビルドでは EventSub イベントは表示されない)
 - 送信者ごとの名前色、`/me` 形式のアクションメッセージ、システムメッセージの色分けに対応
 - メッセージ削除、チャットクリア、フォロー、チャンネルポイントの引き換えをシステムメッセージとして表示
 - チャット欄の幅・高さ・フォントサイズ・配色・表示順をゲーム内の設定画面から変更できる。表示レイヤーも UI / HMD のみ / 手動から選択可能
@@ -26,12 +29,12 @@ Beat Saber のメニューとプレイ中の両方に Twitch チャットを表�
 
 1. Beat Saber を 1.47.0 に合わせる (BSManager などのバージョン管理ツールを推奨)
 2. BSIPA と上記の依存 MOD をインストールする
-3. [Releases](https://github.com/denpadokei/EnhancedStreamChat-v3/releases) から `EnhancedStreamChat-11.0.0-bs1.47.0.zip` をダウンロードし、`Plugins` フォルダをゲームフォルダへ上書きコピーする
+3. [Releases](https://github.com/denpadokei/EnhancedStreamChat-v3/releases) から `EnhancedStreamChat-11.1.0-bs1.47.0.zip` をダウンロードし、`Plugins` フォルダをゲームフォルダへ上書きコピーする
 
 リリースには次の 2 つの zip が含まれる。
 
-- `EnhancedStreamChat-11.0.0-bs1.47.0.zip` … BeatMods 登録版の CatCore 1.1.0 向け。通常はこちらを使う
-- `EnhancedStreamChat-11.0.0-bs1.47.0-CatCore2.zip` … CatCore 2.0.0-alpha3 同梱版 (`Libs/CatCore.dll` と `Plugins/CatCore.manifest` を含む)。CatCore 2.0 を使っているユーザー向け
+- `EnhancedStreamChat-11.1.0-bs1.47.0.zip` … BeatMods 登録版の CatCore 1.1.0 向け。通常はこちらを使う。EventSub イベント (ハイプトレイン・ゴール・チャリティ・シャウトアウト・モデレーション・自動報酬など) は含まれない
+- `EnhancedStreamChat-11.1.0-bs1.47.0-CatCore2.zip` … CatCore 2.0.0-alpha3 同梱版 (`Libs/CatCore.dll` と `Plugins/CatCore.manifest` を含む)。CatCore 2.0 を使っているユーザー向けで、EventSub イベントを表示するにはこちらが必要
 
 ## 使い方
 
@@ -62,6 +65,8 @@ Beat Saber のメニューとプレイ中の両方に Twitch チャットを表�
 | ChatWidth | int | 120 | チャット欄の幅 |
 | ChatHeight | int | 140 | チャット欄の高さ |
 | FontSize | float | 3.4 | 本文のフォントサイズ |
+| ShowSharedChatChannel | bool | true | 共有チャットのメッセージに送信元チャンネル名を表示する |
+| GigantifiedEmoteScale | int | 300 | Gigantify an Emote で拡大表示するエモートのサイズ (%) |
 | BackgroundColor | Color (RGBA) | 0.3, 0.3, 0.3, 1 | チャット欄の背景色 |
 | TextColor | Color (RGBA) | 1, 1, 1, 1 | 本文の色 |
 | AccentColor | Color (RGBA) | 0.57, 0.28, 1, 1 | 強調メッセージ左端のアクセント色 |
@@ -85,6 +90,8 @@ dotnet build .\EnhancedStreamChat.csproj -c Release
 ```
 
 `BeatSaberDir` に Beat Saber のインストール先を設定すると、ゲームの参照アセンブリを解決できます。
+
+既定のビルドは BeatMods 登録版の CatCore 1.1.0 を参照する。CatCore 2.0.0-alpha3 を同梱する版は `-p:CatCoreFlavor=2.0.0` を指定してビルドし、CatCore 2.0 のファイルを `Libs/CatCore2` に配置しておく (この版でのみ EventSub イベントが有効になる)。
 
 GitHub Actions の `build-and-release.yml` が push ごとにビルドし、`X.X.X` 形式のタグを push するとリリースを作成します。
 

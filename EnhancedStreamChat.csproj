@@ -7,7 +7,7 @@
     <NoWarn>1591</NoWarn>
     <AssemblyName>EnhancedStreamChat</AssemblyName>
     <RootNamespace>EnhancedStreamChat</RootNamespace>
-    <Version>11.0.0</Version>
+    <Version>11.1.0</Version>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <DebugType>embedded</DebugType>
     <AssemblySearchPath>$(ReferencePath)</AssemblySearchPath>
@@ -169,6 +169,7 @@
        dotnet build -p:CatCoreFlavor=2.0.0 -p:OutputPath=bin\Debug\CatCore2\ writes the same-named DLL to a separate folder -->
   <PropertyGroup>
     <CatCoreFlavor Condition="'$(CatCoreFlavor)' == ''">BeatMods</CatCoreFlavor>
+    <DefineConstants Condition="'$(CatCoreFlavor)' == '2.0.0'">$(DefineConstants);CATCORE2</DefineConstants>
   </PropertyGroup>
   <!-- CatCore 2.0 flavor: bundle CatCore into the release artifact/zip (not on BeatMods). -->
   <Target Name="AddCatCoreToOutput" AfterTargets="BSMT_SetOutputs" BeforeTargets="CopyToArtifactDestination" Condition="'$(CatCoreFlavor)' == '2.0.0'">
